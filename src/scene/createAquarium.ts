@@ -3,6 +3,7 @@ import type { LightingPreset } from '../data/voicelines';
 import {
   createCausticTexture,
   createContactShadowTexture,
+  createSubstrateTexture,
   createTapRippleTexture,
 } from './textures';
 
@@ -146,13 +147,16 @@ export function createAquarium(maxAnisotropy: number, isSoftwareGl: boolean): Aq
   root.add(doorSeam);
 
   // ============================================================================
-  // 2. BARE TANK FLOOR & ANIMATED UNDERWATER CAUSTICS (Nothing else inside!)
+  // 2. SANDY/PEBBLE AQUARIUM SUBSTRATE FLOOR & ANIMATED UNDERWATER CAUSTICS
   // ============================================================================
+  const substrateTex = createSubstrateTexture(maxAnisotropy);
+  textures.push(substrateTex);
   const tankFloorMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x1c4357,
-      roughness: 0.42,
-      metalness: 0.1,
+      map: substrateTex,
+      color: 0xb8d8e0,
+      roughness: 0.86,
+      metalness: 0.04,
     }),
   );
   const tankFloor = new THREE.Mesh(

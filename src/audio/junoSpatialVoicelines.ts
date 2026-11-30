@@ -240,6 +240,9 @@ export class JunoSpatialVoicelinePlayer {
   private randomTimerId: number | null = null;
   private activeFallbackAudio: HTMLAudioElement | null = null;
   private preferredVoice: SpeechSynthesisVoice | null = null;
+  private ambientSource: AudioBufferSourceNode | null = null;
+  private ambientGain: GainNode | null = null;
+  private ambientBubbleTimerId: number | null = null;
 
   constructor(camera: THREE.Camera, callbacks: SpatialVoicelineCallbacks) {
     this.camera = camera;
@@ -335,10 +338,92 @@ export class JunoSpatialVoicelinePlayer {
     window.speechSynthesis.onvoiceschanged = resolve;
   }
 
+  private startAmbientAquarium(): void {
+    if (this.disposed || this.ambientSource) return;
+    const ctx = this.listener.context;
+    if (ctx.state === 'suspended') return;
+
+    // Gentle lowpass-filtered brown-noise water filter hum (3s seamless loop)
+    const sampleRate = ctx.sampleRate;
+    const length = sampleRate * 3;
+    const buf = ctx.createBuffer(1, length, sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.03 * white) / 1.03;
+      data[i] = last * 1.4;
+    }
+    // Crossfade tail into head for click-free looping
+    const fade = Math.floor(sampleRate * 0.12);
+    for (let i = 0; i < fade; i++) {
+      const t = i / fade;
+      data[i] = data[i] * t + data[length - fade + i] * (1 - t);
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 260;
+    filter.Q.value = 0.7;
+
+    const gain = ctx.createGain();
+    gain.gain.value = this.muted ? 0 : 0.042;
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.listener.getInput());
+    src.start();
+
+    this.ambientSource = src;
+    this.ambientGain = gain;
+    this.scheduleAmbientBubble();
+  }
+
+  private scheduleAmbientBubble(): void {
+    if (this.ambientBubbleTimerId !== null) {
+      window.clearTimeout(this.ambientBubbleTimerId);
+      this.ambientBubbleTimerId = null;
+    }
+    if (this.disposed) return;
+
+    const delay = 2200 + Math.random() * 4400;
+    this.ambientBubbleTimerId = window.setTimeout(() => {
+      this.ambientBubbleTimerId = null;
+      if (this.disposed) return;
+      if (!this.muted && this.listener.context.state === 'running') {
+        const ctx = this.listener.context;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const baseFreq = 320 + Math.random() * 240;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.95, now + 0.085);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.018, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+        osc.connect(g);
+        g.connect(this.listener.getInput());
+        osc.start(now);
+        osc.stop(now + 0.11);
+      }
+      this.scheduleAmbientBubble();
+    }, delay);
+  }
+
   private unlockAudioContext = (): void => {
     const ctx = this.listener.context;
     if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+      ctx
+        .resume()
+        .then(() => this.startAmbientAquarium())
+        .catch(() => {});
+    } else {
+      this.startAmbientAquarium();
     }
   };
 
@@ -388,6 +473,13 @@ export class JunoSpatialVoicelinePlayer {
   public setMuted(muted: boolean): void {
     this.muted = muted;
     this.listener.setMasterVolume(muted ? 0 : 1);
+    if (this.ambientGain) {
+      this.ambientGain.gain.setTargetAtTime(
+        muted ? 0 : 0.042,
+        this.listener.context.currentTime,
+        0.08,
+      );
+    }
     if (muted) {
       this.stopAllEmitters();
     }
@@ -761,9 +853,140 @@ export class JunoSpatialVoicelinePlayer {
     }, 280);
   }
 
+  /**
+   * Plays cute synthesized 3D sound effects for clickable Overwatch props & feeding snacks.
+   */
+  public playPropSfx(
+    kind: 'pachimari' | 'lootbox' | 'turret' | 'snack-drop' | 'snack-catch',
+    worldPoint: THREE.Vector3,
+  ): void {
+    if (this.muted || this.disposed) return;
+    const ctx = this.listener.context;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+
+    const now = ctx.currentTime;
+    const panner = ctx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    panner.refDistance = 3.5;
+    panner.rolloffFactor = 1.2;
+    panner.positionX.setValueAtTime(worldPoint.x, now);
+    panner.positionY.setValueAtTime(worldPoint.y, now);
+    panner.positionZ.setValueAtTime(worldPoint.z, now);
+    panner.connect(this.listener.getInput());
+
+    if (kind === 'pachimari') {
+      // Iconic cute double Pachimari squeak!
+      for (const offset of [0, 0.13]) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(980, now + offset);
+        osc.frequency.exponentialRampToValueAtTime(1620, now + offset + 0.055);
+        osc.frequency.exponentialRampToValueAtTime(1180, now + offset + 0.1);
+        g.gain.setValueAtTime(0.0001, now + offset);
+        g.gain.linearRampToValueAtTime(0.14, now + offset + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.11);
+        osc.connect(g);
+        g.connect(panner);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.12);
+      }
+    } else if (kind === 'lootbox') {
+      // Sparkly ascending Overwatch Loot Box arpeggio chime!
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        const t = now + i * 0.065;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.11, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+        osc.connect(g);
+        g.connect(panner);
+        osc.start(t);
+        osc.stop(t + 0.26);
+      });
+    } else if (kind === 'turret') {
+      // Symmetra hard-light beam hum pulse
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(840, now);
+      filter.frequency.exponentialRampToValueAtTime(1420, now + 0.18);
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(340, now + 0.22);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.09, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(panner);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    } else if (kind === 'snack-drop') {
+      // Soft water plop
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.09, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+      osc.connect(g);
+      g.connect(panner);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (kind === 'snack-catch') {
+      // Happy chime pop when a Juno catches a snack!
+      const notes = [659.25, 987.77];
+      notes.forEach((freq, i) => {
+        const t = now + i * 0.06;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.11, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        osc.connect(g);
+        g.connect(panner);
+        osc.start(t);
+        osc.stop(t + 0.18);
+      });
+    }
+
+    window.setTimeout(() => {
+      try {
+        panner.disconnect();
+      } catch {
+        // Ignore
+      }
+    }, 520);
+  }
+
   public dispose(): void {
     this.disposed = true;
     this.clearRandomTimer();
+    if (this.ambientBubbleTimerId !== null) {
+      window.clearTimeout(this.ambientBubbleTimerId);
+      this.ambientBubbleTimerId = null;
+    }
+    try {
+      this.ambientSource?.stop();
+      this.ambientSource?.disconnect();
+    } catch {
+      // Ignore
+    }
+    this.ambientSource = null;
+    this.ambientGain = null;
     this.stopAllEmitters();
     window.removeEventListener('pointerdown', this.unlockAudioContext);
     window.removeEventListener('keydown', this.unlockAudioContext);

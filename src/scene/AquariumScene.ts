@@ -66,6 +66,14 @@ export interface AquariumSceneCallbacks {
   onContextLostChange: (lost: boolean) => void;
 }
 
+interface FloatingSnack {
+  mesh: THREE.Mesh;
+  pos: THREE.Vector3;
+  velY: number;
+  phase: number;
+  age: number;
+}
+
 interface JunoActor {
   id: number;
   modelId: ActiveJunoModelId;
@@ -131,6 +139,9 @@ export class AquariumSceneController {
 
   private actors: JunoActor[] = [];
   private decorProps: AquariumPropRig[] = [];
+  private snacks: FloatingSnack[] = [];
+  private snackGeo: THREE.OctahedronGeometry;
+  private snackMats: THREE.MeshStandardMaterial[];
   private winton: WintonDecorationRig | null = null;
   private wintonIsTalking = false;
   private wintonSpeechClearTimer = 0;
@@ -269,6 +280,29 @@ export class AquariumSceneController {
         this.handleVoicelineEnd(junoId);
       },
     });
+
+    // Shared geometries/materials for interactive floating aquarium snacks
+    this.snackGeo = new THREE.OctahedronGeometry(0.055, 1);
+    this.snackMats = [
+      new THREE.MeshStandardMaterial({
+        color: 0xffb347,
+        emissive: 0xe67e22,
+        emissiveIntensity: 0.65,
+        roughness: 0.25,
+      }),
+      new THREE.MeshStandardMaterial({
+        color: 0x7ef2ff,
+        emissive: 0x26d4f5,
+        emissiveIntensity: 0.7,
+        roughness: 0.2,
+      }),
+      new THREE.MeshStandardMaterial({
+        color: 0xff8ec4,
+        emissive: 0xd9488b,
+        emissiveIntensity: 0.6,
+        roughness: 0.25,
+      }),
+    ];
 
     // Spawn the initial Juno right in the center of the aquarium and load her 3D model
     this.addJuno(true);
@@ -711,6 +745,37 @@ export class AquariumSceneController {
     this.spatialAudio.playRandomVoiceline();
   }
 
+  /**
+   * Drops glowing Martian/peanut-butter snacks from the water surface that Junos
+   * eagerly swim over to chase and catch!
+   */
+  public dropSnacks(): void {
+    if (this.disposed) return;
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      if (this.snacks.length >= 12) {
+        const oldest = this.snacks.shift();
+        if (oldest) this.scene.remove(oldest.mesh);
+      }
+      const x = (Math.random() * 2 - 1) * (TANK_WIDTH * 0.34);
+      const z = (Math.random() * 2 - 1) * (TANK_DEPTH * 0.28);
+      const y = WATER_LEVEL - 0.14 - Math.random() * 0.12;
+      const mat = this.snackMats[(this.snacks.length + i) % this.snackMats.length];
+      const mesh = new THREE.Mesh(this.snackGeo, mat);
+      mesh.position.set(x, y, z);
+      this.scene.add(mesh);
+      this.snacks.push({
+        mesh,
+        pos: new THREE.Vector3(x, y, z),
+        velY: -0.24 - Math.random() * 0.1,
+        phase: Math.random() * Math.PI * 2,
+        age: 0,
+      });
+      this.aquarium.spawnBubbleBurst(new THREE.Vector3(x, y, z), 3);
+    }
+    this.spatialAudio.playPropSfx('snack-drop', new THREE.Vector3(0, WATER_LEVEL - 0.2, 0));
+  }
+
   private onControlsStart = (): void => {
     this.cameraTransitionActive = false;
   };
@@ -777,7 +842,29 @@ export class AquariumSceneController {
     this.setPointerNdc(event.clientX, event.clientY);
     this.raycaster.setFromCamera(_ndc, this.camera);
 
-    // Clicking directly on Winton makes him bounce and say a Winston voiceline!
+    // 1. Clicking directly on a Juno makes her smile, wave at you, and say a voiceline!
+    const junoHitMeshes = this.actors.map((a) => a.rig.hitMesh);
+    const junoHits = this.raycaster.intersectObjects(junoHitMeshes, false);
+    if (junoHits.length > 0) {
+      const hitObj = junoHits[0].object;
+      const clickedActor = this.actors.find((a) => a.rig.hitMesh === hitObj);
+      if (clickedActor && clickedActor.scaredTimer <= 0) {
+        clickedActor.socialAction = 'wave';
+        clickedActor.socialPartnerId = null;
+        clickedActor.socialDuration = 2.8;
+        clickedActor.socialTimer = 2.8;
+        clickedActor.pendingReplyTimer = 0;
+        clickedActor.swimTarget.copy(clickedActor.pos);
+        this.aquarium.spawnBubbleBurst(
+          new THREE.Vector3(clickedActor.pos.x, clickedActor.pos.y + 1.1, clickedActor.pos.z),
+          6,
+        );
+        this.spatialAudio.playRandomVoiceline(clickedActor.id);
+        return;
+      }
+    }
+
+    // 2. Clicking directly on Winton makes him bounce and say a Winston voiceline!
     if (this.winton && this.winton.hitMeshes.length > 0) {
       const wintonHits = this.raycaster.intersectObjects(this.winton.hitMeshes, false);
       if (wintonHits.length > 0) {
@@ -791,6 +878,23 @@ export class AquariumSceneController {
           6,
         );
         this.spatialAudio.playWintonVoiceline();
+        return;
+      }
+    }
+
+    // 3. Clicking interactive Overwatch props (Pachimari, Loot Box, Symmetra Turret)
+    for (const prop of this.decorProps) {
+      if (prop.id !== 'pachimari' && prop.id !== 'lootbox' && prop.id !== 'sym_turret') continue;
+      const propHits = this.raycaster.intersectObjects(prop.hitMeshes, false);
+      if (propHits.length > 0) {
+        prop.triggerInteract();
+        const origin = prop.root.position.clone();
+        origin.y += 0.35;
+        this.aquarium.spawnBubbleBurst(origin, prop.id === 'lootbox' ? 10 : 6);
+        this.spatialAudio.playPropSfx(
+          prop.id === 'sym_turret' ? 'turret' : prop.id,
+          origin,
+        );
         return;
       }
     }
@@ -1096,6 +1200,47 @@ export class AquariumSceneController {
         );
       }
 
+      // If floating snacks are in the tank, calm Junos eagerly swim over to catch the nearest one!
+      let chasingSnack = false;
+      if (this.snacks.length > 0 && scaredAmount < 0.1) {
+        let nearestSnack: FloatingSnack | null = null;
+        let nearestDistSq = Infinity;
+        for (const s of this.snacks) {
+          const dx = s.pos.x - actor.pos.x;
+          const dy = s.pos.y - (actor.pos.y + 1.05);
+          const dz = s.pos.z - actor.pos.z;
+          const dSq = dx * dx + dy * dy + dz * dz;
+          if (dSq < nearestDistSq) {
+            nearestDistSq = dSq;
+            nearestSnack = s;
+          }
+        }
+        if (nearestSnack) {
+          chasingSnack = true;
+          actor.swimTarget.set(
+            THREE.MathUtils.clamp(nearestSnack.pos.x, -clampX, clampX),
+            THREE.MathUtils.clamp(nearestSnack.pos.y - 0.95, minY, maxY),
+            THREE.MathUtils.clamp(nearestSnack.pos.z, -clampZ, clampZ),
+          );
+          if (nearestDistSq < 0.34) {
+            // Caught the snack!
+            const idx = this.snacks.indexOf(nearestSnack);
+            if (idx >= 0) {
+              this.snacks.splice(idx, 1);
+              this.scene.remove(nearestSnack.mesh);
+            }
+            this.aquarium.spawnBubbleBurst(nearestSnack.pos, 9);
+            this.spatialAudio.playPropSfx('snack-catch', nearestSnack.pos);
+            if (actor.socialAction === 'none') {
+              actor.socialAction = 'wave';
+              actor.socialPartnerId = null;
+              actor.socialDuration = 1.8;
+              actor.socialTimer = 1.8;
+            }
+          }
+        }
+      }
+
       // Autonomous underwater buoyancy & waypoint gliding
       _toTarget.subVectors(actor.swimTarget, actor.pos);
       const dist = _toTarget.length();
@@ -1104,8 +1249,8 @@ export class AquariumSceneController {
         actor.vel.multiplyScalar(Math.exp(-3.4 * dt));
       } else if (dist > 0.15) {
         _toTarget.normalize();
-        const maxSpd = actor.socialAction === 'follow' ? 0.82 : 0.66;
-        const desiredSpeed = Math.min(maxSpd, dist * 0.56);
+        const maxSpd = chasingSnack ? 1.15 : actor.socialAction === 'follow' ? 0.82 : 0.66;
+        const desiredSpeed = Math.min(maxSpd, dist * (chasingSnack ? 0.95 : 0.56));
         actor.vel.x = THREE.MathUtils.damp(actor.vel.x, _toTarget.x * desiredSpeed, 2.4, dt);
         actor.vel.y = THREE.MathUtils.damp(actor.vel.y, _toTarget.y * desiredSpeed, 2.4, dt);
         actor.vel.z = THREE.MathUtils.damp(actor.vel.z, _toTarget.z * desiredSpeed, 2.4, dt);
@@ -1220,6 +1365,39 @@ export class AquariumSceneController {
           Math.random() < 0.5 ? actor.rig.thrusterLeftPos : actor.rig.thrusterRightPos;
         anchor.getWorldPosition(_thrusterWorld);
         this.aquarium.spawnBubbleBurst(_thrusterWorld, scaredAmount > 0.2 ? 3 : 1);
+      }
+    }
+
+    // Update floating feeding snacks (gentle drift downward & fade out on floor)
+    for (let i = this.snacks.length - 1; i >= 0; i--) {
+      const s = this.snacks[i];
+      s.age += dt;
+      if (s.pos.y > 0.14) {
+        s.pos.y = Math.max(0.14, s.pos.y + s.velY * dt);
+        s.pos.x += Math.sin(elapsed * 1.8 + s.phase) * 0.14 * dt;
+        s.pos.z += Math.cos(elapsed * 1.5 + s.phase) * 0.1 * dt;
+      }
+      s.mesh.position.copy(s.pos);
+      s.mesh.rotation.y = elapsed * 2.2 + s.phase;
+      s.mesh.rotation.x = elapsed * 1.4;
+
+      // If a snack lands right next to Winton, Winton happily bounces!
+      if (
+        this.winton &&
+        s.pos.y <= 0.25 &&
+        s.pos.distanceToSquared(this.winton.root.position) < 0.85
+      ) {
+        this.winton.triggerBounce();
+        this.aquarium.spawnBubbleBurst(s.pos, 6);
+        this.spatialAudio.playPropSfx('snack-catch', s.pos);
+        this.scene.remove(s.mesh);
+        this.snacks.splice(i, 1);
+        continue;
+      }
+
+      if (s.age > 16) {
+        this.scene.remove(s.mesh);
+        this.snacks.splice(i, 1);
       }
     }
 
@@ -1382,6 +1560,12 @@ export class AquariumSceneController {
       prop.dispose();
     }
     this.decorProps = [];
+    for (const s of this.snacks) {
+      this.scene.remove(s.mesh);
+    }
+    this.snacks = [];
+    this.snackGeo.dispose();
+    this.snackMats.forEach((m) => m.dispose());
     this.winton?.dispose();
     this.winton = null;
     for (const tpl of this.templateCache.values()) {

@@ -4,6 +4,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { TGALoader } from 'three/addons/loaders/TGALoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { createContactShadowTexture } from './textures';
 
 const TARGET_JUNO_HEIGHT = 1.72;
 
@@ -39,6 +40,7 @@ export interface JunoRig {
   headAnchor: THREE.Object3D;
   thrusterLeftPos: THREE.Object3D;
   thrusterRightPos: THREE.Object3D;
+  hitMesh: THREE.Object3D;
   update: (input: JunoUpdateInput) => void;
   dispose: () => void;
 }
@@ -112,11 +114,15 @@ export function createPlaceholderJunoRig(): JunoRig {
   thrusterRightPos.position.set(0.18, TARGET_JUNO_HEIGHT * 0.5 + 0.18, -0.22);
   root.add(thrusterRightPos);
 
+  const hitMesh = new THREE.Object3D();
+  root.add(hitMesh);
+
   return {
     root,
     headAnchor,
     thrusterLeftPos,
     thrusterRightPos,
+    hitMesh,
     update: () => {},
     dispose: () => {},
   };
@@ -264,35 +270,35 @@ async function applyBuiltinMaterialOverrides(
   const CLASSIC_MAP: Record<string, MatSpec> = {
     '__DEFAULT': {
       kind: 'standard',
-      map: '/Models/web_textures/classic/00000004E068.png',
-      normalMap: '/Models/web_textures/classic/00000004E06B.png',
+      map: '/Models/web_textures/classic/00000004E068.webp',
+      normalMap: '/Models/web_textures/classic/00000004E06B.webp',
       roughness: 0.44,
       metalness: 0.14,
     },
     '00000000FA21': {
       kind: 'standard',
-      map: '/Models/web_textures/classic/00000004E068.png',
-      normalMap: '/Models/web_textures/classic/00000004E06B.png',
+      map: '/Models/web_textures/classic/00000004E068.webp',
+      normalMap: '/Models/web_textures/classic/00000004E06B.webp',
       roughness: 0.42,
       metalness: 0.16,
     },
     '00000000FA23': {
       kind: 'standard',
-      map: '/Models/web_textures/classic/00000004E068.png',
-      normalMap: '/Models/web_textures/classic/00000004E06B.png',
+      map: '/Models/web_textures/classic/00000004E068.webp',
+      normalMap: '/Models/web_textures/classic/00000004E06B.webp',
       roughness: 0.56,
       metalness: 0.04,
     },
     '00000000FA25': {
       kind: 'standard',
-      map: '/Models/web_textures/classic/00000004E079.png',
-      normalMap: '/Models/web_textures/classic/00000004E07C.png',
+      map: '/Models/web_textures/classic/00000004E079.webp',
+      normalMap: '/Models/web_textures/classic/00000004E07C.webp',
       roughness: 0.34,
       metalness: 0.28,
     },
     '00000000E770': {
       kind: 'standard',
-      map: '/Models/web_textures/classic/000000049739.png',
+      map: '/Models/web_textures/classic/000000049739.webp',
       roughness: 0.55,
       metalness: 0.05,
       alphaTest: 0.35,
@@ -300,14 +306,14 @@ async function applyBuiltinMaterialOverrides(
     },
     '00000000FA26': {
       kind: 'standard',
-      map: '/Models/web_textures/classic/00000004E07F.png',
+      map: '/Models/web_textures/classic/00000004E07F.webp',
       roughness: 0.14,
       metalness: 0.04,
     },
     '00000000FA27': { kind: 'visor' },
-    '00000000FA22': { kind: 'hud', alphaMap: '/Models/web_textures/classic/00000004E075.png' },
-    '00000000FA24': { kind: 'hud', alphaMap: '/Models/web_textures/classic/00000004E075.png' },
-    '00000000FA66': { kind: 'hud', alphaMap: '/Models/web_textures/classic/00000004E075.png' },
+    '00000000FA22': { kind: 'hud', alphaMap: '/Models/web_textures/classic/00000004E075.webp' },
+    '00000000FA24': { kind: 'hud', alphaMap: '/Models/web_textures/classic/00000004E075.webp' },
+    '00000000FA66': { kind: 'hud', alphaMap: '/Models/web_textures/classic/00000004E075.webp' },
     '000000008210': { kind: 'cornea' },
     '0000000082FB': { kind: 'cornea' },
     '000000008226': { kind: 'cornea' },
@@ -319,25 +325,25 @@ async function applyBuiltinMaterialOverrides(
   const FRESHMAN_MAP: Record<string, MatSpec> = {
     '00000001262F': {
       kind: 'standard',
-      map: '/Models/web_textures/freshman/00000005DAAF.png',
+      map: '/Models/web_textures/freshman/00000005DAAF.webp',
       roughness: 0.52,
       metalness: 0.05,
     },
     '000000012635': {
       kind: 'standard',
-      map: '/Models/web_textures/freshman/00000005DAAF.png',
+      map: '/Models/web_textures/freshman/00000005DAAF.webp',
       roughness: 0.44,
       metalness: 0.14,
     },
     '00000001277F': {
       kind: 'standard',
-      map: '/Models/web_textures/freshman/00000005FB26.png',
+      map: '/Models/web_textures/freshman/00000005FB26.webp',
       roughness: 0.34,
       metalness: 0.25,
     },
     '000000012636': {
       kind: 'standard',
-      map: '/Models/web_textures/freshman/00000005DAB7.png',
+      map: '/Models/web_textures/freshman/00000005DAB7.webp',
       roughness: 0.55,
       metalness: 0.05,
       alphaTest: 0.35,
@@ -345,13 +351,13 @@ async function applyBuiltinMaterialOverrides(
     },
     '000000012631': {
       kind: 'standard',
-      map: '/Models/web_textures/freshman/00000005DAB5.png',
+      map: '/Models/web_textures/freshman/00000005DAB5.webp',
       roughness: 0.4,
       metalness: 0.2,
     },
     '000000012790': {
       kind: 'standard',
-      map: '/Models/web_textures/freshman/00000005DAB6.png',
+      map: '/Models/web_textures/freshman/00000005DAB6.webp',
       roughness: 0.14,
       metalness: 0.04,
     },
@@ -581,7 +587,10 @@ export async function parseExternalJunoModel(
 }
 
 export interface AquariumPropRig {
+  id: string;
   root: THREE.Group;
+  hitMeshes: THREE.Object3D[];
+  triggerInteract: () => void;
   update: (elapsed: number, delta: number) => void;
   dispose: () => void;
 }
@@ -686,12 +695,14 @@ export async function loadAquariumProp(
 
   stripBackdropArtifacts(rawScene);
 
+  const hitMeshes: THREE.Object3D[] = [];
   rawScene.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
       const mesh = child as THREE.Mesh;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
+      hitMeshes.push(mesh);
 
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const m of mats) {
@@ -702,7 +713,7 @@ export async function loadAquariumProp(
           std.map.anisotropy = maxAnisotropy;
         }
         if ('envMapIntensity' in std && typeof std.envMapIntensity === 'number') {
-          std.envMapIntensity = Math.max(std.envMapIntensity, 0.75);
+          std.envMapIntensity = Math.min(std.envMapIntensity, 0.65);
         }
       }
     }
@@ -734,28 +745,77 @@ export async function loadAquariumProp(
   );
   motionPivot.add(rawScene);
 
+  // Soft contact shadow directly under grounded props (skip hovering turret)
+  let shadowGeo: THREE.PlaneGeometry | null = null;
+  let shadowMat: THREE.MeshBasicMaterial | null = null;
+  let shadowTex: THREE.CanvasTexture | null = null;
+  if (spec.position[1] < 0.15) {
+    const footW = Math.max(0.32, size.x * scaleFactor * 1.28);
+    const footD = Math.max(0.32, size.z * scaleFactor * 1.28);
+    shadowTex = createContactShadowTexture();
+    shadowGeo = new THREE.PlaneGeometry(footW, footD);
+    shadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+    });
+    const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+    shadowMesh.rotation.x = -Math.PI / 2;
+    shadowMesh.position.y = 0.025;
+    root.add(shadowMesh);
+  }
+
   const bobAmp = spec.bobAmp ?? 0;
   const swayAmp = spec.swayAmp ?? 0;
   const spinSpeed = spec.spinSpeed ?? 0;
   const phase = Math.random() * Math.PI * 2;
+  let interactBounceVel = 0;
+  let interactBounceY = 0;
+  let interactPulse = 0;
 
-  const update = (elapsed: number, _delta: number) => {
-    if (bobAmp > 0) {
-      motionPivot.position.y = Math.sin(elapsed * 1.45 + phase) * bobAmp;
+  const triggerInteract = () => {
+    interactBounceVel = spec.id === 'sym_turret' ? 0.35 : 1.55;
+    interactPulse = 1.0;
+  };
+
+  const update = (elapsed: number, delta: number) => {
+    const dt = Math.min(delta, 0.05);
+    if (interactBounceY > 0.0005 || Math.abs(interactBounceVel) > 0.005) {
+      interactBounceVel -= 10.5 * dt;
+      interactBounceY += interactBounceVel * dt;
+      if (interactBounceY <= 0) {
+        interactBounceY = 0;
+        interactBounceVel = Math.abs(interactBounceVel) > 0.35 ? -interactBounceVel * 0.32 : 0;
+      }
     }
-    if (swayAmp > 0) {
-      motionPivot.rotation.z = Math.sin(elapsed * 0.95 + phase) * swayAmp;
+    if (interactPulse > 0) {
+      interactPulse = Math.max(0, interactPulse - dt * 1.8);
     }
+
+    const baseBob = bobAmp > 0 ? Math.sin(elapsed * 1.45 + phase) * bobAmp : 0;
+    motionPivot.position.y = baseBob + interactBounceY;
+
+    const baseSway = swayAmp > 0 ? Math.sin(elapsed * 0.95 + phase) * swayAmp : 0;
+    const jiggle = interactPulse > 0 ? Math.sin(elapsed * 28) * 0.1 * interactPulse : 0;
+    motionPivot.rotation.z = baseSway + jiggle;
+
     if (spinSpeed !== 0) {
-      motionPivot.rotation.y = elapsed * spinSpeed;
+      motionPivot.rotation.y += dt * (spinSpeed + interactPulse * 5.2);
     }
+
+    const squash = interactPulse > 0 ? Math.sin(elapsed * 20) * 0.08 * interactPulse : 0;
+    motionPivot.scale.set(1 - squash * 0.5, 1 + squash, 1 - squash * 0.5);
   };
 
   const dispose = () => {
     disposeObject3D(rawScene);
+    shadowGeo?.dispose();
+    shadowMat?.dispose();
+    shadowTex?.dispose();
   };
 
-  return { root, update, dispose };
+  return { id: spec.id, root, hitMeshes, triggerInteract, update, dispose };
 }
 
 export interface WintonDecorationRig {
@@ -834,6 +894,20 @@ export async function loadWintonDecoration(maxAnisotropy: number): Promise<Winto
   headAnchor.position.set(0, TARGET_WINTON_HEIGHT + 0.14, 0);
   bouncePivot.add(headAnchor);
 
+  // Soft contact shadow directly under Winton
+  const wShadowTex = createContactShadowTexture();
+  const wShadowGeo = new THREE.PlaneGeometry(0.86, 0.78);
+  const wShadowMat = new THREE.MeshBasicMaterial({
+    map: wShadowTex,
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+  });
+  const wShadowMesh = new THREE.Mesh(wShadowGeo, wShadowMat);
+  wShadowMesh.rotation.x = -Math.PI / 2;
+  wShadowMesh.position.y = 0.008;
+  root.add(wShadowMesh);
+
   let bounceVel = 0;
   let bounceHeight = 0;
 
@@ -870,6 +944,9 @@ export async function loadWintonDecoration(maxAnisotropy: number): Promise<Winto
 
   const dispose = () => {
     disposeObject3D(rawScene);
+    wShadowGeo.dispose();
+    wShadowMat.dispose();
+    wShadowTex.dispose();
   };
 
   return {
@@ -1215,6 +1292,15 @@ export function createJunoFromTemplate(template: ExternalJunoTemplate): JunoRig 
   // Subtle 3D startled panic cues (sweat-drop + radial exclamation ticks) so startled reaction pops visually
   const extraGeos: THREE.BufferGeometry[] = [];
   const extraMats: THREE.Material[] = [];
+
+  // Invisible lightweight raycast collider for instant direct-click Juno greeting
+  const hitGeo = new THREE.CapsuleGeometry(0.28, 1.15, 4, 8);
+  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  extraGeos.push(hitGeo);
+  extraMats.push(hitMat);
+  const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+  hitMesh.position.set(0, 0, 0);
+  bodyPivot.add(hitMesh);
 
   const panicGroup = new THREE.Group();
   panicGroup.position.set(0, TARGET_JUNO_HEIGHT * 0.5 - 0.15, 0.05);
@@ -1729,6 +1815,7 @@ export function createJunoFromTemplate(template: ExternalJunoTemplate): JunoRig 
     headAnchor,
     thrusterLeftPos,
     thrusterRightPos,
+    hitMesh,
     update,
     dispose,
   };

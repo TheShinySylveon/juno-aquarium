@@ -17,6 +17,7 @@ import {
   Minus,
   Plus,
   Shuffle,
+  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -167,6 +168,10 @@ export default function App() {
     controllerRef.current?.triggerRandomVoiceline();
   }, []);
 
+  const handleFeed = useCallback(() => {
+    controllerRef.current?.dropSnacks();
+  }, []);
+
   const handleAddJuno = useCallback(() => {
     controllerRef.current?.addJuno();
   }, []);
@@ -227,7 +232,8 @@ export default function App() {
           Juno Aquarium
         </h1>
         <p className="mt-0.5 text-xs text-[#93afc5]">
-          Tap glass to startle <span aria-hidden="true">·</span> Drag to orbit
+          Tap glass to startle <span aria-hidden="true">·</span> Click Juno or props{' '}
+          <span aria-hidden="true">·</span> Drag to orbit
           {loadedModelName ? (
             <>
               {' '}
@@ -347,6 +353,15 @@ export default function App() {
           >
             <Hand className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Tap Glass</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleFeed}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#263f54] bg-[#122232] px-3 text-xs font-medium text-[#d8ebf8] transition-colors hover:border-[#3e6482] hover:bg-[#192f44] hover:text-white active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4fd8ef] whitespace-nowrap shrink-0"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#f5c76c]" aria-hidden="true" />
+            <span>Feed</span>
           </button>
 
           <button

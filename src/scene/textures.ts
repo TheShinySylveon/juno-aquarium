@@ -199,3 +199,81 @@ export function createTapRippleTexture(maxAnisotropy: number): THREE.CanvasTextu
   texture.needsUpdate = true;
   return texture;
 }
+
+
+/**
+ * Generates a tileable fine sandy/pebble aquarium substrate texture so the tank
+ * floor feels organically grounded under the scrolling caustics.
+ */
+export function createSubstrateTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Rich underwater sand-slate base
+  ctx.fillStyle = '#294957';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle sand dune ripples
+  for (let y = 0; y < size; y += 8) {
+    const wave = Math.sin((y / size) * Math.PI * 8) * 10;
+    ctx.fillStyle = wave > 0 ? 'rgba(135, 195, 205, 0.055)' : 'rgba(10, 24, 34, 0.075)';
+    ctx.fillRect(0, y, size, 5);
+  }
+
+  // Deterministic pseudo-random gravel & fine pebbles
+  let seed = 4219;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < 4200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 0.8 + rand() * 1.9;
+    const tone = rand();
+    ctx.fillStyle =
+      tone < 0.35
+        ? 'rgba(18, 36, 48, 0.42)'
+        : tone < 0.72
+          ? 'rgba(72, 114, 128, 0.36)'
+          : 'rgba(148, 178, 176, 0.28)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  for (let i = 0; i < 160; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = 2.5 + rand() * 5.2;
+    const ry = rx * (0.62 + rand() * 0.35);
+    const angle = rand() * Math.PI;
+    const shade = rand();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle =
+      shade < 0.33
+        ? 'rgba(30, 52, 66, 0.55)'
+        : shade < 0.68
+          ? 'rgba(66, 94, 108, 0.48)'
+          : 'rgba(132, 152, 146, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(3.2, 1.6);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
+  texture.needsUpdate = true;
+  return texture;
+}
