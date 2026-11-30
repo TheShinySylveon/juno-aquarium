@@ -546,7 +546,7 @@ export async function parseExternalJunoModel(
           std.map.anisotropy = maxAnisotropy;
         }
         if ('envMapIntensity' in std && typeof std.envMapIntensity === 'number') {
-          std.envMapIntensity = Math.max(std.envMapIntensity, 0.85);
+          std.envMapIntensity = Math.min(std.envMapIntensity, 0.65);
         }
       }
     }

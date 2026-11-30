@@ -176,7 +176,7 @@ export class AquariumSceneController {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 0.88;
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
@@ -189,15 +189,16 @@ export class AquariumSceneController {
 
     this.maxAnisotropy = this.renderer.capabilities.getMaxAnisotropy();
 
-    // 2. Scene, Fog & Studio Environment Reflections (RoomEnvironment)
+    // 2. Scene, Subtle Depth Fog & Controlled Studio Environment Reflections
     this.scene = new THREE.Scene();
     const initialLight = LIGHTING_PRESETS.daylight;
     this.scene.background = new THREE.Color(initialLight.bgColor);
-    this.scene.fog = new THREE.FogExp2(initialLight.fogColor, 0.045);
+    this.scene.fog = new THREE.FogExp2(initialLight.fogColor, 0.014);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRenderTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRenderTarget.texture;
+    this.scene.environmentIntensity = 0.34;
     pmrem.dispose();
 
     // 3. Camera & OrbitControls
@@ -219,8 +220,8 @@ export class AquariumSceneController {
 
     this.controls.addEventListener('start', this.onControlsStart);
 
-    // 4. Studio 3-Point Lighting Rig + Overhead Aquarium Illumination
-    this.hemiLight = new THREE.HemisphereLight(initialLight.hemiSky, initialLight.hemiGround, 0.95);
+    // 4. Balanced Gallery 3-Point Lighting Rig + Focused Overhead Aquarium Light
+    this.hemiLight = new THREE.HemisphereLight(initialLight.hemiSky, initialLight.hemiGround, 0.42);
     this.hemiLight.position.set(0, 12, 0);
     this.scene.add(this.hemiLight);
 
@@ -238,11 +239,11 @@ export class AquariumSceneController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x7be3ff, 1.15);
+    const rimLight = new THREE.DirectionalLight(0x64d6f5, 0.65);
     rimLight.position.set(-4.5, 4.2, -5.0);
     this.scene.add(rimLight);
 
-    this.tankSpotLight = new THREE.SpotLight(0x9cf2ff, 8.5, 10, Math.PI * 0.42, 0.65, 1.6);
+    this.tankSpotLight = new THREE.SpotLight(0x7ee6ff, 3.4, 10, Math.PI * 0.42, 0.65, 1.6);
     this.tankSpotLight.position.set(0, 3.55, 0.25);
     this.tankSpotLight.target.position.set(0, 0.5, 0);
     this.scene.add(this.tankSpotLight);
@@ -250,7 +251,7 @@ export class AquariumSceneController {
 
     if (!this.isSoftwareGl) {
       RectAreaLightUniformsLib.init();
-      this.rectLight = new THREE.RectAreaLight(0xdff8ff, 3.2, TANK_WIDTH - 0.8, 0.45);
+      this.rectLight = new THREE.RectAreaLight(0xc8f0ff, 1.2, TANK_WIDTH - 0.8, 0.45);
       this.rectLight.position.set(0, 3.45, 0);
       this.rectLight.lookAt(0, 0, 0);
       this.scene.add(this.rectLight);
