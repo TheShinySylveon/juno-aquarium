@@ -818,6 +818,74 @@ export async function loadAquariumProp(
   return { id: spec.id, root, hitMeshes, triggerInteract, update, dispose };
 }
 
+export interface SnackTemplate {
+  scene: THREE.Object3D;
+  dispose: () => void;
+}
+
+/**
+ * Loads the 3D dinosaur chicken nugget GLB template normalized to a cute bite-sized
+ * aquarium snack (~0.24m) so Feed drops can clone it instantaneously.
+ */
+export async function loadDinoNuggetTemplate(maxAnisotropy: number): Promise<SnackTemplate> {
+  const TARGET_NUGGET_SIZE = 0.24;
+  const resolvedUrl = resolveAssetUrl('/Models/decor/dino_nugget.glb');
+  const res = await fetch(resolvedUrl);
+  if (!res.ok) {
+    throw new Error(`Could not fetch dino nugget (${res.status})`);
+  }
+  const buffer = await res.arrayBuffer();
+  const manager = new THREE.LoadingManager();
+  const { rawScene } = await loadFromSingleBuffer(buffer, 'dino_nugget.glb', manager, '');
+
+  stripBackdropArtifacts(rawScene);
+
+  rawScene.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      const mesh = child as THREE.Mesh;
+      mesh.castShadow = true;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (!m) continue;
+        const std = m as THREE.MeshStandardMaterial;
+        if (std.map) {
+          std.map.colorSpace = THREE.SRGBColorSpace;
+          std.map.anisotropy = maxAnisotropy;
+        }
+        if ('envMapIntensity' in std && typeof std.envMapIntensity === 'number') {
+          std.envMapIntensity = Math.min(std.envMapIntensity, 0.55);
+        }
+      }
+    }
+  });
+
+  rawScene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(rawScene);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+  const scaleFactor = TARGET_NUGGET_SIZE / maxDim;
+
+  const wrapper = new THREE.Group();
+  rawScene.scale.setScalar(scaleFactor);
+  rawScene.position.set(
+    -center.x * scaleFactor,
+    -center.y * scaleFactor,
+    -center.z * scaleFactor,
+  );
+  wrapper.add(rawScene);
+
+  return {
+    scene: wrapper,
+    dispose: () => disposeObject3D(rawScene),
+  };
+}
+
 export interface WintonDecorationRig {
   root: THREE.Group;
   headAnchor: THREE.Object3D;

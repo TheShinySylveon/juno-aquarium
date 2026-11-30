@@ -27,6 +27,7 @@ import {
   createPlaceholderJunoRig,
   DEFAULT_BUILTIN_MODEL_ID,
   loadAquariumProp,
+  loadDinoNuggetTemplate,
   loadExternalJunoFromUrl,
   loadWintonDecoration,
   OVERWATCH_AQUARIUM_PROPS,
@@ -35,6 +36,7 @@ import {
   type ExternalJunoTemplate,
   type JunoRig,
   type JunoSocialAction,
+  type SnackTemplate,
   type WintonDecorationRig,
 } from './externalJunoModel';
 
@@ -67,11 +69,12 @@ export interface AquariumSceneCallbacks {
 }
 
 interface FloatingSnack {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   pos: THREE.Vector3;
   velY: number;
   phase: number;
   age: number;
+  isDinoNugget: boolean;
 }
 
 interface JunoActor {
@@ -142,6 +145,7 @@ export class AquariumSceneController {
   private snacks: FloatingSnack[] = [];
   private snackGeo: THREE.OctahedronGeometry;
   private snackMats: THREE.MeshStandardMaterial[];
+  private dinoNuggetTemplate: SnackTemplate | null = null;
   private winton: WintonDecorationRig | null = null;
   private wintonIsTalking = false;
   private wintonSpeechClearTimer = 0;
@@ -342,6 +346,19 @@ export class AquariumSceneController {
           console.warn(`Could not load Overwatch prop ${spec.id}:`, err);
         });
     }
+
+    // Preload 3D dinosaur chicken nugget snack model for the Feed button
+    loadDinoNuggetTemplate(this.maxAnisotropy)
+      .then((tpl) => {
+        if (this.disposed) {
+          tpl.dispose();
+          return;
+        }
+        this.dinoNuggetTemplate = tpl;
+      })
+      .catch((err) => {
+        console.warn('Could not load dino nugget snack model:', err);
+      });
 
     this.applyLightingPreset('daylight');
 
@@ -746,8 +763,8 @@ export class AquariumSceneController {
   }
 
   /**
-   * Drops glowing Martian/peanut-butter snacks from the water surface that Junos
-   * eagerly swim over to chase and catch!
+   * Drops glowing Martian snacks and 3D dinosaur chicken nuggets from the water
+   * surface that Junos eagerly swim over to chase and catch!
    */
   public dropSnacks(): void {
     if (this.disposed) return;
@@ -760,16 +777,23 @@ export class AquariumSceneController {
       const x = (Math.random() * 2 - 1) * (TANK_WIDTH * 0.34);
       const z = (Math.random() * 2 - 1) * (TANK_DEPTH * 0.28);
       const y = WATER_LEVEL - 0.14 - Math.random() * 0.12;
-      const mat = this.snackMats[(this.snacks.length + i) % this.snackMats.length];
-      const mesh = new THREE.Mesh(this.snackGeo, mat);
+      const isDinoNugget = Boolean(this.dinoNuggetTemplate && i % 2 === 0);
+      let mesh: THREE.Object3D;
+      if (isDinoNugget && this.dinoNuggetTemplate) {
+        mesh = this.dinoNuggetTemplate.scene.clone(true);
+      } else {
+        const mat = this.snackMats[(this.snacks.length + i) % this.snackMats.length];
+        mesh = new THREE.Mesh(this.snackGeo, mat);
+      }
       mesh.position.set(x, y, z);
       this.scene.add(mesh);
       this.snacks.push({
         mesh,
         pos: new THREE.Vector3(x, y, z),
-        velY: -0.24 - Math.random() * 0.1,
+        velY: isDinoNugget ? -0.2 - Math.random() * 0.08 : -0.24 - Math.random() * 0.1,
         phase: Math.random() * Math.PI * 2,
         age: 0,
+        isDinoNugget,
       });
       this.aquarium.spawnBubbleBurst(new THREE.Vector3(x, y, z), 3);
     }
@@ -1231,6 +1255,9 @@ export class AquariumSceneController {
             }
             this.aquarium.spawnBubbleBurst(nearestSnack.pos, 9);
             this.spatialAudio.playPropSfx('snack-catch', nearestSnack.pos);
+            if (nearestSnack.isDinoNugget && !actor.isTalking && Math.random() < 0.6) {
+              this.spatialAudio.playSpecificVoiceline(actor.id, 'chicken-nuggets');
+            }
             if (actor.socialAction === 'none') {
               actor.socialAction = 'wave';
               actor.socialPartnerId = null;
@@ -1378,8 +1405,13 @@ export class AquariumSceneController {
         s.pos.z += Math.cos(elapsed * 1.5 + s.phase) * 0.1 * dt;
       }
       s.mesh.position.copy(s.pos);
-      s.mesh.rotation.y = elapsed * 2.2 + s.phase;
-      s.mesh.rotation.x = elapsed * 1.4;
+      if (s.isDinoNugget) {
+        s.mesh.rotation.y = elapsed * 1.35 + s.phase;
+        s.mesh.rotation.x = Math.sin(elapsed * 1.15 + s.phase) * 0.42;
+      } else {
+        s.mesh.rotation.y = elapsed * 2.2 + s.phase;
+        s.mesh.rotation.x = elapsed * 1.4;
+      }
 
       // If a snack lands right next to Winton, Winton happily bounces!
       if (
@@ -1566,6 +1598,8 @@ export class AquariumSceneController {
     this.snacks = [];
     this.snackGeo.dispose();
     this.snackMats.forEach((m) => m.dispose());
+    this.dinoNuggetTemplate?.dispose();
+    this.dinoNuggetTemplate = null;
     this.winton?.dispose();
     this.winton = null;
     for (const tpl of this.templateCache.values()) {

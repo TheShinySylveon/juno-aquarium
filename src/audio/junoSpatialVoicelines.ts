@@ -555,6 +555,18 @@ export class JunoSpatialVoicelinePlayer {
   }
 
   /**
+   * Plays a specific Juno voiceline by clip ID spatially from the given Juno.
+   */
+  public playSpecificVoiceline(junoId: number, clipId: string): void {
+    if (this.disposed || !this.emitters.has(junoId)) return;
+    const clip = JUNO_VOICELINE_CLIPS.find((c) => c.id === clipId);
+    if (!clip) return;
+    this.stopAllEmitters();
+    this.playClipOnEmitter(junoId, clip, false, 1.0);
+    this.scheduleNextRandom();
+  }
+
+  /**
    * Picks a random non-repeating voiceline and plays it spatially from a random Juno
    * (or occasionally from Winton!) in the aquarium.
    */
