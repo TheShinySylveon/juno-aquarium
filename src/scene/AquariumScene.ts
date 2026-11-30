@@ -874,7 +874,7 @@ export class AquariumSceneController {
     if (roll < 0.34) {
       // Friendly Wave: swim close, face each other, wave enthusiastically + bubble puff!
       const dur = 3.2;
-      const midX = THREE.MathUtils.clamp((pairA.pos.x + pairB.pos.x) * 0.5, -clampX + 0.6, clampX - 0.6);
+      const midX = THREE.MathUtils.clamp((pairA.pos.x + pairB.pos.x) * 0.5, -clampX + 0.8, clampX - 0.8);
       const midY = THREE.MathUtils.clamp((pairA.pos.y + pairB.pos.y) * 0.5, 0.42, 0.98);
       const midZ = THREE.MathUtils.clamp((pairA.pos.z + pairB.pos.z) * 0.5, -clampZ, clampZ);
       const side = pairA.pos.x <= pairB.pos.x ? -1 : 1;
@@ -883,19 +883,19 @@ export class AquariumSceneController {
       pairA.socialPartnerId = pairB.id;
       pairA.socialDuration = dur;
       pairA.socialTimer = dur;
-      pairA.swimTarget.set(midX + side * 0.62, midY, midZ);
+      pairA.swimTarget.set(midX + side * 0.78, midY, midZ);
 
       pairB.socialAction = 'wave';
       pairB.socialPartnerId = pairA.id;
       pairB.socialDuration = dur;
       pairB.socialTimer = dur;
-      pairB.swimTarget.set(midX - side * 0.62, midY, midZ);
+      pairB.swimTarget.set(midX - side * 0.78, midY, midZ);
 
       this.aquarium.spawnBubbleBurst(new THREE.Vector3(midX, midY + 1.0, midZ), 6);
     } else if (roll < 0.64) {
       // Underwater Chat: hover face-to-face, gesture, and trade voicelines!
       const dur = 5.2;
-      const midX = THREE.MathUtils.clamp((pairA.pos.x + pairB.pos.x) * 0.5, -clampX + 0.6, clampX - 0.6);
+      const midX = THREE.MathUtils.clamp((pairA.pos.x + pairB.pos.x) * 0.5, -clampX + 0.8, clampX - 0.8);
       const midY = THREE.MathUtils.clamp((pairA.pos.y + pairB.pos.y) * 0.5, 0.42, 0.98);
       const midZ = THREE.MathUtils.clamp((pairA.pos.z + pairB.pos.z) * 0.5, -clampZ, clampZ);
       const side = pairA.pos.x <= pairB.pos.x ? -1 : 1;
@@ -904,13 +904,13 @@ export class AquariumSceneController {
       pairA.socialPartnerId = pairB.id;
       pairA.socialDuration = dur;
       pairA.socialTimer = dur;
-      pairA.swimTarget.set(midX + side * 0.58, midY, midZ);
+      pairA.swimTarget.set(midX + side * 0.76, midY, midZ);
 
       pairB.socialAction = 'chat';
       pairB.socialPartnerId = pairA.id;
       pairB.socialDuration = dur;
       pairB.socialTimer = dur;
-      pairB.swimTarget.set(midX - side * 0.58, midY, midZ);
+      pairB.swimTarget.set(midX - side * 0.76, midY, midZ);
 
       // First Juno speaks now, partner replies ~2.6s later!
       this.spatialAudio.playRandomVoiceline(pairA.id);

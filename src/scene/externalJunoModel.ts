@@ -599,18 +599,28 @@ interface BoneRecord {
 }
 
 interface DetectedHumanoidBones {
+  pelvis: BoneRecord[];
+  lowerSpine: BoneRecord[];
+  midSpine: BoneRecord[];
   head: BoneRecord[];
   neck: BoneRecord[];
   spine: BoneRecord[];
+  leftClavicle: BoneRecord[];
+  rightClavicle: BoneRecord[];
   leftUpperArm: BoneRecord[];
   rightUpperArm: BoneRecord[];
   leftForearm: BoneRecord[];
   rightForearm: BoneRecord[];
+  leftHand: BoneRecord[];
+  rightHand: BoneRecord[];
   leftThigh: BoneRecord[];
   rightThigh: BoneRecord[];
   leftShin: BoneRecord[];
   rightShin: BoneRecord[];
+  leftFoot: BoneRecord[];
+  rightFoot: BoneRecord[];
   // Overwatch facial expression bones
+  jaw: BoneRecord[];
   upperEyelids: BoneRecord[];
   lowerEyelids: BoneRecord[];
   eyebrows: BoneRecord[];
@@ -618,6 +628,14 @@ interface DetectedHumanoidBones {
   rightMouthCorner: BoneRecord[];
   smileCheeks: BoneRecord[];
   isOverwatchRig: boolean;
+}
+
+/**
+ * Multi-harmonic organic wave so underwater buoyancy and limb drift feel fluid
+ * and never metronomic/robotic.
+ */
+function organicWave(t: number, f1: number, f2: number, phase = 0): number {
+  return Math.sin(t * f1 + phase) * 0.68 + Math.sin(t * f2 + phase * 1.73 + 0.9) * 0.32;
 }
 
 function applyCharRotation(
@@ -669,17 +687,27 @@ function detectBones(cloned: THREE.Object3D, characterRoot: THREE.Object3D): Det
   const rootScale = Math.max(0.0001, (_rootWorldScale.x + _rootWorldScale.y + _rootWorldScale.z) / 3);
 
   const found: DetectedHumanoidBones = {
+    pelvis: [],
+    lowerSpine: [],
+    midSpine: [],
     head: [],
     neck: [],
     spine: [],
+    leftClavicle: [],
+    rightClavicle: [],
     leftUpperArm: [],
     rightUpperArm: [],
     leftForearm: [],
     rightForearm: [],
+    leftHand: [],
+    rightHand: [],
     leftThigh: [],
     rightThigh: [],
     leftShin: [],
     rightShin: [],
+    leftFoot: [],
+    rightFoot: [],
+    jaw: [],
     upperEyelids: [],
     lowerEyelids: [],
     eyebrows: [],
@@ -733,7 +761,16 @@ function detectBones(cloned: THREE.Object3D, characterRoot: THREE.Object3D): Det
     const owMatch = /^bone_([0-9a-f]{4})(?:_\d+)?$/.exec(n);
     if (owMatch) {
       const id = owMatch[1];
-      if (id === '0011') {
+      if (id === '0002') {
+        found.isOverwatchRig = true;
+        addRecord('pelvis', obj);
+      } else if (id === '0003') {
+        found.isOverwatchRig = true;
+        addRecord('lowerSpine', obj);
+      } else if (id === '0004') {
+        found.isOverwatchRig = true;
+        addRecord('midSpine', obj);
+      } else if (id === '0011') {
         found.isOverwatchRig = true;
         addRecord('head', obj);
       } else if (id === '0010') {
@@ -742,30 +779,50 @@ function detectBones(cloned: THREE.Object3D, characterRoot: THREE.Object3D): Det
       } else if (id === '0005') {
         found.isOverwatchRig = true;
         addRecord('spine', obj);
+      } else if (id === '0050') {
+        found.isOverwatchRig = true;
+        addRecord('leftClavicle', obj);
+      } else if (id === '0035') {
+        found.isOverwatchRig = true;
+        addRecord('rightClavicle', obj);
       } else if (id === '000d') {
         found.isOverwatchRig = true;
         addRecord('leftUpperArm', obj);
       } else if (id === '000e') {
         found.isOverwatchRig = true;
         addRecord('leftForearm', obj);
+      } else if (id === '001c') {
+        found.isOverwatchRig = true;
+        addRecord('leftHand', obj);
       } else if (id === '0036') {
         found.isOverwatchRig = true;
         addRecord('rightUpperArm', obj);
       } else if (id === '0037') {
         found.isOverwatchRig = true;
         addRecord('rightForearm', obj);
+      } else if (id === '003a') {
+        found.isOverwatchRig = true;
+        addRecord('rightHand', obj);
       } else if (id === '0055') {
         found.isOverwatchRig = true;
         addRecord('leftThigh', obj);
       } else if (id === '0059') {
         found.isOverwatchRig = true;
         addRecord('leftShin', obj);
+      } else if (id === '005a') {
+        found.isOverwatchRig = true;
+        addRecord('leftFoot', obj);
       } else if (id === '005f') {
         found.isOverwatchRig = true;
         addRecord('rightThigh', obj);
       } else if (id === '0063') {
         found.isOverwatchRig = true;
         addRecord('rightShin', obj);
+      } else if (id === '0064') {
+        found.isOverwatchRig = true;
+        addRecord('rightFoot', obj);
+      } else if (id === '03bc') {
+        addRecord('jaw', obj);
       } else if (id === '0399' || id === '0397') {
         // Upper eyelid pivots (right & left)
         addRecord('upperEyelids', obj);
@@ -909,8 +966,17 @@ export function createJunoFromTemplate(template: ExternalJunoTemplate): JunoRig 
   const hasEmbeddedAnim = mixer !== null;
   const phaseOffset = Math.random() * Math.PI * 2;
   let smoothScared = 0;
+  let smoothSwim = 0;
+  let smoothWave = 0;
+  let smoothChat = 0;
+  let smoothSpin = 0;
+  let smoothFollow = 0;
+  let smoothTalking = 0;
   let headYaw = 0;
   let headPitch = 0;
+  let prevRootYaw = 0;
+  let turnBank = 0;
+  let kickPhase = phaseOffset;
   let blinkTimer = 2.6 + Math.random() * 2.5;
   let blinkAmount = 0;
 
@@ -918,6 +984,7 @@ export function createJunoFromTemplate(template: ExternalJunoTemplate): JunoRig 
     elapsed,
     delta,
     scaredAmount,
+    isTalking,
     swimSpeed,
     lookTargetWorld,
     socialAction = 'none',
@@ -925,114 +992,172 @@ export function createJunoFromTemplate(template: ExternalJunoTemplate): JunoRig 
   }: JunoUpdateInput) => {
     const dt = Math.min(delta, 0.05);
     const t = elapsed + phaseOffset;
-    smoothScared = THREE.MathUtils.damp(smoothScared, scaredAmount, 9, dt);
+
+    // Smoothly damped state weights so every animation transition glides like water
+    smoothScared = THREE.MathUtils.damp(smoothScared, scaredAmount, 7.5, dt);
+    smoothSwim = THREE.MathUtils.damp(smoothSwim, swimSpeed, 3.8, dt);
+    smoothTalking = THREE.MathUtils.damp(smoothTalking, isTalking ? 1 : 0, 9.0, dt);
+
+    const socialEnv =
+      socialAction !== 'none' && smoothScared < 0.25
+        ? Math.sin(THREE.MathUtils.clamp(socialProgress, 0, 1) * Math.PI)
+        : 0;
+    const rawSocial = Math.min(1, socialEnv * 2.0);
+    smoothWave = THREE.MathUtils.damp(smoothWave, socialAction === 'wave' ? rawSocial : 0, 6.5, dt);
+    smoothChat = THREE.MathUtils.damp(smoothChat, socialAction === 'chat' ? rawSocial : 0, 5.5, dt);
+    smoothSpin = THREE.MathUtils.damp(smoothSpin, socialAction === 'spin' ? rawSocial : 0, 6.0, dt);
+    smoothFollow = THREE.MathUtils.damp(smoothFollow, socialAction === 'follow' ? 1 : 0, 4.0, dt);
+
+    // Track yaw turn velocity so Juno banks naturally into underwater turns
+    let yawDelta = root.rotation.y - prevRootYaw;
+    while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    prevRootYaw = root.rotation.y;
+    const targetBank = THREE.MathUtils.clamp(-(yawDelta / Math.max(dt, 0.008)) * 0.12, -0.18, 0.18);
+    turnBank = THREE.MathUtils.damp(turnBank, targetBank, 5.0, dt);
+
+    // Continuously integrate flutter-kick phase so speed changes never cause phase jumps!
+    const kickRate = 1.65 + smoothSwim * 1.9 + smoothFollow * 0.45;
+    kickPhase += dt * kickRate;
 
     if (mixer) {
       mixer.timeScale = 1 + smoothScared * 0.35;
       mixer.update(dt);
     }
 
-    const isWaving = socialAction === 'wave' && smoothScared < 0.2;
-    const isChatting = socialAction === 'chat' && smoothScared < 0.2;
-    const isSpinning = socialAction === 'spin' && smoothScared < 0.2;
-    const isFollowing = socialAction === 'follow' && smoothScared < 0.2;
+    // Organic multi-harmonic buoyancy & weightless drift
+    const breathCycle = organicWave(t, 1.15, 0.47, 0);
+    const swayCycle = organicWave(t, 0.72, 0.31, 1.2);
+    const contrappostoShift = Math.sin(t * 0.36 + 0.5); // slow ~17s weight-shift between legs
 
-    // Smooth 0..1 envelope for social actions so transitions in & out are silky
-    const socialEnv =
-      socialAction !== 'none' && smoothScared < 0.2
-        ? Math.sin(THREE.MathUtils.clamp(socialProgress, 0, 1) * Math.PI)
-        : 0;
-    const waveWeight = isWaving ? Math.min(1, socialEnv * 2.2) : 0;
-    const chatWeight = isChatting ? Math.min(1, socialEnv * 2.2) : 0;
-    const spinWeight = isSpinning ? Math.min(1, socialEnv * 2.2) : 0;
-
-    // Whole-body buoyant underwater bobbing, swim lean, joyful spin & gentle startled flinch
-    const floatBob = Math.sin(t * 1.45) * 0.045 + (isSpinning ? socialEnv * 0.07 : 0);
-    const shiverX = Math.sin(elapsed * 22) * 0.007 * smoothScared;
-    const shiverY = Math.cos(elapsed * 19) * 0.005 * smoothScared;
-    bodyPivot.position.set(shiverX, TARGET_JUNO_HEIGHT * 0.5 + floatBob + shiverY, 0);
+    const floatBob =
+      organicWave(t, 1.18, 0.53, 0.2) * 0.052 +
+      smoothSpin * 0.065;
+    const driftX = organicWave(t, 0.62, 0.29, 2.1) * 0.022 * (1 - smoothScared);
+    const shiverX = Math.sin(elapsed * 20) * 0.006 * smoothScared;
+    const shiverY = Math.cos(elapsed * 17) * 0.004 * smoothScared;
+    bodyPivot.position.set(driftX + shiverX, TARGET_JUNO_HEIGHT * 0.5 + floatBob + shiverY, 0);
 
     const calmPitch =
-      0.05 +
-      swimSpeed * 0.14 +
-      (isFollowing ? 0.06 : 0) +
-      Math.sin(t * 1.1) * 0.03 -
-      waveWeight * 0.04;
-    bodyPivot.rotation.x = THREE.MathUtils.lerp(calmPitch, -0.07, smoothScared);
+      0.06 +
+      smoothSwim * 0.18 +
+      smoothFollow * 0.05 +
+      breathCycle * 0.035 -
+      smoothWave * 0.04;
+    bodyPivot.rotation.x = THREE.MathUtils.lerp(calmPitch, -0.06, smoothScared);
     bodyPivot.rotation.z =
-      Math.sin(t * 0.95) * 0.045 * (1 - smoothScared) +
-      waveWeight * 0.06 +
-      Math.sin(elapsed * 18) * 0.016 * smoothScared;
+      (swayCycle * 0.055 + turnBank * 0.85) * (1 - smoothScared) +
+      smoothWave * 0.065 +
+      Math.sin(elapsed * 16) * 0.014 * smoothScared;
 
     // Joyful 360° underwater pirouette during 'spin' interaction
-    if (isSpinning) {
-      const easedSpin = THREE.MathUtils.smoothstep(socialProgress, 0.05, 0.95);
+    if (socialAction === 'spin' && smoothScared < 0.25) {
+      const easedSpin = THREE.MathUtils.smoothstep(socialProgress, 0.04, 0.96);
       bodyPivot.rotation.y = easedSpin * Math.PI * 2;
     } else {
-      bodyPivot.rotation.y = THREE.MathUtils.damp(bodyPivot.rotation.y, 0, 8, dt);
+      bodyPivot.rotation.y = THREE.MathUtils.damp(bodyPivot.rotation.y, 0, 7, dt);
     }
 
     // Subtle panic sweat-drop & sparks when briefly startled
     if (smoothScared > 0.25) {
       panicGroup.visible = true;
-      const pop = THREE.MathUtils.clamp((smoothScared - 0.25) / 0.5, 0, 1) * 0.72;
+      const pop = THREE.MathUtils.clamp((smoothScared - 0.25) / 0.5, 0, 1) * 0.68;
       panicGroup.scale.setScalar(pop);
-      panicGroup.position.y = TARGET_JUNO_HEIGHT * 0.5 - 0.15 + Math.sin(elapsed * 10) * 0.009;
+      panicGroup.position.y = TARGET_JUNO_HEIGHT * 0.5 - 0.15 + Math.sin(elapsed * 10) * 0.008;
     } else {
       panicGroup.visible = false;
     }
 
-    // Procedural bone animation layered cleanly when model is rigged without overriding clips
+    // Procedural full-body fluid underwater animation
     if (!hasEmbeddedAnim) {
+      // 1. Pelvis & 3-segment S-curve Spine Wave (hips -> lowerSpine -> midSpine -> chest)
+      if (bones.pelvis.length > 0) {
+        const hipPitch = -0.04 + organicWave(t, 1.15, 0.47, -0.4) * 0.035 - smoothSwim * 0.05;
+        const hipYaw = contrappostoShift * 0.055 + swayCycle * 0.04;
+        const hipRoll = contrappostoShift * 0.045 + swayCycle * 0.035 + turnBank * 0.25;
+        applyCharRotation(bones.pelvis, hipPitch, hipYaw, hipRoll);
+      }
+
+      if (bones.lowerSpine.length > 0) {
+        const s1Pitch = organicWave(t, 1.15, 0.47, 0.15) * 0.035 + smoothSwim * 0.04;
+        const s1Yaw = organicWave(t, 0.72, 0.31, 0.4) * 0.045;
+        const s1Roll = organicWave(t, 0.72, 0.31, 0.4) * 0.035 - contrappostoShift * 0.025;
+        applyCharRotation(bones.lowerSpine, s1Pitch, s1Yaw, s1Roll);
+      }
+
+      if (bones.midSpine.length > 0) {
+        const s2Pitch = organicWave(t, 1.15, 0.47, 0.55) * 0.038 - smoothScared * 0.03;
+        const s2Yaw = organicWave(t, 0.72, 0.31, 0.85) * 0.05;
+        const s2Roll = organicWave(t, 0.72, 0.31, 0.85) * 0.038 + smoothWave * 0.03;
+        applyCharRotation(bones.midSpine, s2Pitch, s2Yaw, s2Roll);
+      }
+
+      if (bones.spine.length > 0) {
+        const chestPitch =
+          organicWave(t, 1.15, 0.47, 0.95) * 0.045 -
+          smoothScared * 0.04 +
+          smoothChat * Math.sin(elapsed * 2.8 + phaseOffset) * 0.03;
+        const chestYaw = organicWave(t, 0.72, 0.31, 1.25) * 0.055 * (1 - smoothScared);
+        const chestRoll =
+          organicWave(t, 0.72, 0.31, 1.25) * 0.035 +
+          smoothWave * 0.05 -
+          contrappostoShift * 0.02;
+        applyCharRotation(bones.spine, chestPitch, chestYaw, chestRoll);
+      }
+
+      // 2. Neck & Head: fluid look tracking + subtle curious tilt + talking nods
       if (bones.head.length > 0 || bones.neck.length > 0) {
         _localLook.copy(lookTargetWorld);
         bodyPivot.worldToLocal(_localLook);
         const targetYaw = THREE.MathUtils.clamp(
           Math.atan2(_localLook.x, Math.max(0.4, _localLook.z)),
-          -0.46,
-          0.46,
+          -0.48,
+          0.48,
         );
         const targetPitch = THREE.MathUtils.clamp(
           -Math.atan2(_localLook.y - 0.45, Math.max(0.8, _localLook.z)),
-          -0.22,
-          0.22,
+          -0.24,
+          0.24,
         );
-        headYaw = THREE.MathUtils.damp(headYaw, targetYaw, smoothScared > 0.3 ? 8 : 4.5, dt);
-        headPitch = THREE.MathUtils.damp(headPitch, targetPitch, smoothScared > 0.3 ? 8 : 4.5, dt);
+        headYaw = THREE.MathUtils.damp(headYaw, targetYaw, smoothScared > 0.3 ? 7.5 : 3.8, dt);
+        headPitch = THREE.MathUtils.damp(headPitch, targetPitch, smoothScared > 0.3 ? 7.5 : 3.8, dt);
 
-        const chatNod = chatWeight * Math.sin(elapsed * 5.2 + phaseOffset) * 0.11;
+        const chatNod =
+          (smoothChat * 0.09 + smoothTalking * 0.045) *
+          organicWave(elapsed, 4.6, 2.3, phaseOffset);
+        const curiousTilt = organicWave(t, 0.65, 0.27, 0.8) * 0.075 * (1 - smoothScared);
         const headRoll =
-          Math.sin(t * 0.9) * 0.05 * (1 - smoothScared) +
-          waveWeight * 0.14 +
-          chatWeight * Math.sin(elapsed * 2.6 + phaseOffset) * 0.07;
-        const headShiver = Math.sin(elapsed * 22) * 0.012 * smoothScared;
+          curiousTilt +
+          smoothWave * 0.15 +
+          smoothChat * Math.sin(elapsed * 2.3 + phaseOffset) * 0.075;
+        const headShiver = Math.sin(elapsed * 20) * 0.01 * smoothScared;
 
         if (bones.neck.length > 0) {
           applyCharRotation(
             bones.neck,
-            (headPitch + chatNod - smoothScared * 0.03) * 0.35,
-            headYaw * 0.35,
+            (headPitch + chatNod - smoothScared * 0.025) * 0.38,
+            headYaw * 0.38,
             headRoll * 0.35,
           );
         }
         if (bones.head.length > 0) {
           applyCharRotation(
             bones.head,
-            (headPitch + chatNod - smoothScared * 0.04) * 0.65,
-            headYaw * 0.65 + headShiver,
+            (headPitch + chatNod - smoothScared * 0.035) * 0.62,
+            headYaw * 0.62 + headShiver,
             headRoll * 0.65,
           );
         }
       }
 
-      // Facial expression: bright open eyes with natural periodic blinks + happy smile
+      // 3. Facial Expression: open eyes, natural periodic blinks, happy smile, talking jaw
       blinkTimer -= dt;
       if (blinkTimer <= 0) {
         blinkTimer = 3.2 + Math.random() * 3.0;
       }
-      const isBlinking = blinkTimer > 0 && blinkTimer < 0.14 && smoothScared < 0.3;
-      const targetBlink = isBlinking ? Math.sin((blinkTimer / 0.14) * Math.PI) : 0;
-      blinkAmount = THREE.MathUtils.damp(blinkAmount, targetBlink, 28, dt);
+      const isBlinking = blinkTimer > 0 && blinkTimer < 0.15 && smoothScared < 0.3;
+      const targetBlink = isBlinking ? Math.sin((blinkTimer / 0.15) * Math.PI) : 0;
+      blinkAmount = THREE.MathUtils.damp(blinkAmount, targetBlink, 26, dt);
 
       if (bones.upperEyelids.length > 0) {
         const openPitch = THREE.MathUtils.lerp(-0.24, -0.32, smoothScared);
@@ -1046,14 +1171,14 @@ export function createJunoFromTemplate(template: ExternalJunoTemplate): JunoRig 
       }
 
       if (bones.eyebrows.length > 0) {
-        const socialCheer = (waveWeight + chatWeight + spinWeight) * 0.0009;
+        const socialCheer = (smoothWave + smoothChat + smoothSpin + smoothTalking * 0.4) * 0.0008;
         const browLift = THREE.MathUtils.lerp(0.0024 + socialCheer, 0.0038, smoothScared);
         applyCharTranslation(bones.eyebrows, 0, browLift, 0);
       }
 
       if (bones.leftMouthCorner.length > 0 && bones.rightMouthCorner.length > 0) {
-        // Extra bright happy smile when waving, chatting, or spinning with another Juno!
-        const socialSmileBoost = 1 + Math.min(0.3, (waveWeight + chatWeight + spinWeight) * 0.3);
+        const socialSmileBoost =
+          1 + Math.min(0.32, (smoothWave + smoothChat + smoothSpin) * 0.32);
         const smileStrength = (1 - smoothScared * 0.7) * socialSmileBoost;
         const cornerUp = 0.0046 * smileStrength;
         const cornerOut = 0.0022 * smileStrength;
@@ -1067,119 +1192,222 @@ export function createJunoFromTemplate(template: ExternalJunoTemplate): JunoRig 
         applyCharTranslation(bones.smileCheeks, 0, cheekLift, 0);
       }
 
-      if (bones.spine.length > 0) {
-        const breathPitch = Math.sin(t * 1.45) * 0.04;
-        const swimYaw = Math.sin(t * 1.1) * 0.045 * (1 - smoothScared);
-        applyCharRotation(
-          bones.spine,
-          THREE.MathUtils.lerp(breathPitch, -0.05, smoothScared),
-          swimYaw,
-          Math.sin(t * 0.95) * 0.03 + waveWeight * 0.05,
-        );
+      if (bones.jaw.length > 0) {
+        // Gentle syllable-like jaw movement while speaking a voiceline
+        const talkSyllable =
+          smoothTalking > 0.02
+            ? Math.max(0, Math.sin(elapsed * 12.5) * 0.55 + Math.sin(elapsed * 7.8 + 1.1) * 0.45) *
+              0.085 *
+              smoothTalking
+            : 0;
+        const startledGasp = smoothScared * 0.045;
+        applyCharRotation(bones.jaw, talkSyllable + startledGasp, 0, 0);
       }
 
-      // Arms: relaxed float, friendly right-hand wave, expressive chat gestures, graceful spin, or gentle startle
+      // 4. Clavicles / Shoulders: organic breathing rise + natural lift when arm raises!
+      const leftArmTread = organicWave(t, 1.25, 0.58, 0.3);
+      const rightArmTread = organicWave(t, 1.25, 0.58, 2.7); // asymmetric phase!
+      const gentleFlutter = Math.sin(elapsed * 13) * 0.04;
+
+      if (bones.leftClavicle.length > 0) {
+        const lClavRoll =
+          breathCycle * 0.035 +
+          leftArmTread * 0.03 +
+          smoothChat * 0.05 +
+          smoothSpin * 0.08 +
+          smoothScared * 0.08;
+        const lClavYaw = -leftArmTread * 0.025;
+        applyCharRotation(bones.leftClavicle, 0, lClavYaw, lClavRoll);
+      }
+      if (bones.rightClavicle.length > 0) {
+        const rClavRoll =
+          -breathCycle * 0.035 -
+          rightArmTread * 0.03 -
+          smoothWave * 0.16 -
+          smoothChat * 0.05 -
+          smoothSpin * 0.08 -
+          smoothScared * 0.08;
+        const rClavYaw = rightArmTread * 0.025;
+        applyCharRotation(bones.rightClavicle, 0, rClavYaw, rClavRoll);
+      }
+
+      // 5. Upper Arms: weightless asymmetric underwater treading + smooth social gestures
       if (bones.leftUpperArm.length > 0 && bones.rightUpperArm.length > 0) {
-        const gentleFlutter = Math.sin(elapsed * 14) * 0.045;
-        const armWave = Math.sin(t * 1.55) * 0.09;
-        const calmArmRoll = bones.isOverwatchRig ? -0.45 : -0.15;
-        const floatOut = Math.sin(t * 1.35 + 0.6) * 0.07;
+        const calmArmRoll = bones.isOverwatchRig ? -0.42 : -0.14;
+        const leftFloatOut = organicWave(t, 1.05, 0.44, 0.6) * 0.11;
+        const rightFloatOut = organicWave(t, 1.05, 0.44, 3.1) * 0.11;
 
-        let leftPitch = THREE.MathUtils.lerp(-0.16 + armWave, -0.38 + gentleFlutter, smoothScared);
-        let rightPitch = THREE.MathUtils.lerp(-0.16 - armWave, -0.38 - gentleFlutter, smoothScared);
-        let leftRoll = THREE.MathUtils.lerp(calmArmRoll + floatOut, -0.12 + gentleFlutter * 0.4, smoothScared);
-        let rightRoll = THREE.MathUtils.lerp(-calmArmRoll - floatOut, 0.12 - gentleFlutter * 0.4, smoothScared);
+        let leftPitch = THREE.MathUtils.lerp(
+          -0.18 + leftArmTread * 0.15 + smoothSwim * 0.12,
+          -0.36 + gentleFlutter,
+          smoothScared,
+        );
+        let rightPitch = THREE.MathUtils.lerp(
+          -0.22 + rightArmTread * 0.15 + smoothSwim * 0.12,
+          -0.36 - gentleFlutter,
+          smoothScared,
+        );
+        let leftRoll = THREE.MathUtils.lerp(
+          calmArmRoll + leftFloatOut + 0.04,
+          -0.12 + gentleFlutter * 0.35,
+          smoothScared,
+        );
+        let rightRoll = THREE.MathUtils.lerp(
+          -calmArmRoll - rightFloatOut - 0.02,
+          0.12 - gentleFlutter * 0.35,
+          smoothScared,
+        );
+        let leftYaw = leftArmTread * 0.08;
+        let rightYaw = -rightArmTread * 0.08;
 
-        if (waveWeight > 0.01) {
-          // Raise right arm high for a cheerful wave!
-          const handWaveSwing = Math.sin(elapsed * 10.5) * 0.18;
-          rightPitch = THREE.MathUtils.lerp(rightPitch, -1.45, waveWeight);
-          rightRoll = THREE.MathUtils.lerp(rightRoll, -0.35 + handWaveSwing, waveWeight);
-          leftPitch = THREE.MathUtils.lerp(leftPitch, -0.18, waveWeight);
-        } else if (chatWeight > 0.01) {
-          // Expressive open-hand underwater conversation gestures
-          const g1 = Math.sin(elapsed * 4.4 + phaseOffset) * 0.16;
-          const g2 = Math.cos(elapsed * 3.8 + phaseOffset) * 0.14;
-          leftPitch = THREE.MathUtils.lerp(leftPitch, -0.52 + g1, chatWeight);
-          rightPitch = THREE.MathUtils.lerp(rightPitch, -0.52 + g2, chatWeight);
-          leftRoll = THREE.MathUtils.lerp(leftRoll, -0.22 + g1 * 0.35, chatWeight);
-          rightRoll = THREE.MathUtils.lerp(rightRoll, 0.22 - g2 * 0.35, chatWeight);
-        } else if (spinWeight > 0.01) {
-          // Graceful outstretched arms during underwater pirouette
-          leftPitch = THREE.MathUtils.lerp(leftPitch, -0.22, spinWeight);
-          rightPitch = THREE.MathUtils.lerp(rightPitch, -0.22, spinWeight);
-          leftRoll = THREE.MathUtils.lerp(leftRoll, 0.28, spinWeight);
-          rightRoll = THREE.MathUtils.lerp(rightRoll, -0.28, spinWeight);
+        if (smoothWave > 0.005) {
+          const handWaveSwing = Math.sin(elapsed * 9.5) * 0.14;
+          rightPitch = THREE.MathUtils.lerp(rightPitch, -1.42, smoothWave);
+          rightRoll = THREE.MathUtils.lerp(rightRoll, -0.32 + handWaveSwing, smoothWave);
+          rightYaw = THREE.MathUtils.lerp(rightYaw, 0.16, smoothWave);
+          leftPitch = THREE.MathUtils.lerp(leftPitch, -0.16, smoothWave);
+          leftRoll = THREE.MathUtils.lerp(leftRoll, calmArmRoll - 0.06, smoothWave);
+        }
+        if (smoothChat > 0.005) {
+          const g1 = organicWave(elapsed, 3.8, 1.9, phaseOffset) * 0.18;
+          const g2 = organicWave(elapsed, 3.4, 1.7, phaseOffset + 1.8) * 0.16;
+          leftPitch = THREE.MathUtils.lerp(leftPitch, -0.5 + g1, smoothChat);
+          rightPitch = THREE.MathUtils.lerp(rightPitch, -0.52 + g2, smoothChat);
+          leftRoll = THREE.MathUtils.lerp(leftRoll, -0.2 + g1 * 0.35, smoothChat);
+          rightRoll = THREE.MathUtils.lerp(rightRoll, 0.2 - g2 * 0.35, smoothChat);
+          leftYaw = THREE.MathUtils.lerp(leftYaw, -0.14, smoothChat);
+          rightYaw = THREE.MathUtils.lerp(rightYaw, 0.14, smoothChat);
+        }
+        if (smoothSpin > 0.005) {
+          leftPitch = THREE.MathUtils.lerp(leftPitch, -0.26, smoothSpin);
+          rightPitch = THREE.MathUtils.lerp(rightPitch, -0.26, smoothSpin);
+          leftRoll = THREE.MathUtils.lerp(leftRoll, 0.26, smoothSpin);
+          rightRoll = THREE.MathUtils.lerp(rightRoll, -0.26, smoothSpin);
         }
 
-        applyCharRotation(bones.leftUpperArm, leftPitch, 0, leftRoll);
-        applyCharRotation(bones.rightUpperArm, rightPitch, 0, rightRoll);
+        applyCharRotation(bones.leftUpperArm, leftPitch, leftYaw, leftRoll);
+        applyCharRotation(bones.rightUpperArm, rightPitch, rightYaw, rightRoll);
       }
 
+      // 6. Forearms: phase-lagged trailing elbow follow-through in water!
       if (bones.leftForearm.length > 0 && bones.rightForearm.length > 0) {
-        const elbowWave = Math.sin(t * 1.55 - 0.5) * 0.07;
-        let leftElbowPitch = THREE.MathUtils.lerp(-0.28 + elbowWave, -0.52, smoothScared);
-        let rightElbowPitch = THREE.MathUtils.lerp(-0.28 - elbowWave, -0.52, smoothScared);
+        const leftElbowLag = organicWave(t, 1.25, 0.58, 0.3 - 0.85) * 0.15;
+        const rightElbowLag = organicWave(t, 1.25, 0.58, 2.7 - 0.85) * 0.15;
+        let leftElbowPitch = THREE.MathUtils.lerp(-0.34 + leftElbowLag, -0.52, smoothScared);
+        let rightElbowPitch = THREE.MathUtils.lerp(-0.38 + rightElbowLag, -0.52, smoothScared);
         let rightElbowRoll = 0;
 
-        if (waveWeight > 0.01) {
-          rightElbowPitch = THREE.MathUtils.lerp(rightElbowPitch, -0.78, waveWeight);
-          rightElbowRoll = Math.sin(elapsed * 11) * 0.34 * waveWeight;
-        } else if (chatWeight > 0.01) {
+        if (smoothWave > 0.005) {
+          rightElbowPitch = THREE.MathUtils.lerp(rightElbowPitch, -0.76, smoothWave);
+          rightElbowRoll = Math.sin(elapsed * 9.5 - 0.55) * 0.32 * smoothWave;
+        }
+        if (smoothChat > 0.005) {
           leftElbowPitch = THREE.MathUtils.lerp(
             leftElbowPitch,
-            -0.66 + Math.sin(elapsed * 4.4 + phaseOffset + 0.7) * 0.14,
-            chatWeight,
+            -0.68 + organicWave(elapsed, 3.8, 1.9, phaseOffset - 0.6) * 0.16,
+            smoothChat,
           );
           rightElbowPitch = THREE.MathUtils.lerp(
             rightElbowPitch,
-            -0.66 + Math.cos(elapsed * 3.8 + phaseOffset + 0.7) * 0.14,
-            chatWeight,
+            -0.68 + organicWave(elapsed, 3.4, 1.7, phaseOffset + 1.2) * 0.16,
+            smoothChat,
           );
+        }
+        if (smoothSpin > 0.005) {
+          leftElbowPitch = THREE.MathUtils.lerp(leftElbowPitch, -0.22, smoothSpin);
+          rightElbowPitch = THREE.MathUtils.lerp(rightElbowPitch, -0.22, smoothSpin);
         }
 
         applyCharRotation(bones.leftForearm, leftElbowPitch, 0, 0);
         applyCharRotation(bones.rightForearm, rightElbowPitch, 0, rightElbowRoll);
       }
 
-      // Legs: gentle underwater flutter kick + trailing knee bend, slight tuck when spinning or startled
+      // 7. Wrists / Hands: soft phase-lagged underwater hand drag + expressive wave flick!
+      if (bones.leftHand.length > 0 && bones.rightHand.length > 0) {
+        const leftWristLag = organicWave(t, 1.25, 0.58, 0.3 - 1.55) * 0.22;
+        const rightWristLag = organicWave(t, 1.25, 0.58, 2.7 - 1.55) * 0.22;
+        const leftWristPitch = 0.08 + leftWristLag;
+        let rightWristPitch = 0.08 + rightWristLag;
+        let rightWristRoll = 0;
+
+        if (smoothWave > 0.005) {
+          rightWristPitch = THREE.MathUtils.lerp(rightWristPitch, -0.12, smoothWave);
+          rightWristRoll = Math.sin(elapsed * 9.5 - 1.1) * 0.28 * smoothWave;
+        }
+        if (smoothChat > 0.005) {
+          rightWristPitch = THREE.MathUtils.lerp(
+            rightWristPitch,
+            -0.14 + Math.sin(elapsed * 3.4) * 0.14,
+            smoothChat,
+          );
+        }
+
+        applyCharRotation(bones.leftHand, leftWristPitch, 0, leftWristLag * 0.35);
+        applyCharRotation(bones.rightHand, rightWristPitch, 0, rightWristRoll + rightWristLag * 0.35);
+      }
+
+      // 8. Thighs: asymmetric weightless hover pose + smooth flutter kicks
       if (bones.leftThigh.length > 0 && bones.rightThigh.length > 0) {
-        const kickFreq = 2.0 + swimSpeed * 1.5 + (isFollowing ? 0.6 : 0);
-        const kickAmp = 0.1 + swimSpeed * 0.11;
-        const kick = Math.sin(t * kickFreq) * kickAmp;
-        const legInward = bones.isOverwatchRig ? 0.06 : 0;
+        const kickAmp = 0.09 + smoothSwim * 0.14;
+        const leftKick = Math.sin(kickPhase) * kickAmp;
+        const rightKick = Math.sin(kickPhase + Math.PI) * kickAmp;
+        const legInward = bones.isOverwatchRig ? 0.055 : 0;
+
+        // Contrapposto hover: one thigh subtly higher/forward while the other trails gracefully
+        const leftHoverBase = -0.14 - contrappostoShift * 0.09 + smoothSwim * 0.08;
+        const rightHoverBase = -0.06 + contrappostoShift * 0.09 + smoothSwim * 0.08;
 
         const leftThighPitch = THREE.MathUtils.lerp(
-          THREE.MathUtils.lerp(-0.08 + kick, -0.26, spinWeight),
-          -0.18,
+          THREE.MathUtils.lerp(leftHoverBase + leftKick, -0.28, smoothSpin),
+          -0.2,
           smoothScared,
         );
         const rightThighPitch = THREE.MathUtils.lerp(
-          THREE.MathUtils.lerp(-0.08 - kick, -0.14, spinWeight),
+          THREE.MathUtils.lerp(rightHoverBase + rightKick, -0.12, smoothSpin),
           -0.14,
           smoothScared,
         );
 
-        applyCharRotation(bones.leftThigh, leftThighPitch, 0, legInward);
-        applyCharRotation(bones.rightThigh, rightThighPitch, 0, -legInward);
+        applyCharRotation(bones.leftThigh, leftThighPitch, 0, legInward + contrappostoShift * 0.025);
+        applyCharRotation(bones.rightThigh, rightThighPitch, 0, -legInward + contrappostoShift * 0.025);
       }
 
+      // 9. Knees / Shins: phase-lagged trailing knee bend so kicks glide smoothly through water
       if (bones.leftShin.length > 0 && bones.rightShin.length > 0) {
-        const kickFreq = 2.0 + swimSpeed * 1.5;
-        const leftKnee = 0.22 + Math.max(0, Math.sin(t * kickFreq - 0.8)) * (0.16 + swimSpeed * 0.14);
-        const rightKnee = 0.22 + Math.max(0, Math.sin(t * kickFreq + Math.PI - 0.8)) * (0.16 + swimSpeed * 0.14);
+        const leftKneeBase = 0.28 + Math.max(0, contrappostoShift) * 0.16;
+        const rightKneeBase = 0.22 + Math.max(0, -contrappostoShift) * 0.16;
+        const leftKneeKick = Math.max(0, Math.sin(kickPhase - 0.85)) * (0.16 + smoothSwim * 0.18);
+        const rightKneeKick =
+          Math.max(0, Math.sin(kickPhase + Math.PI - 0.85)) * (0.16 + smoothSwim * 0.18);
+
         applyCharRotation(
           bones.leftShin,
-          THREE.MathUtils.lerp(THREE.MathUtils.lerp(leftKnee, 0.56, spinWeight), 0.38, smoothScared),
+          THREE.MathUtils.lerp(
+            THREE.MathUtils.lerp(leftKneeBase + leftKneeKick, 0.62, smoothSpin),
+            0.4,
+            smoothScared,
+          ),
           0,
           0,
         );
         applyCharRotation(
           bones.rightShin,
-          THREE.MathUtils.lerp(THREE.MathUtils.lerp(rightKnee, 0.32, spinWeight), 0.34, smoothScared),
+          THREE.MathUtils.lerp(
+            THREE.MathUtils.lerp(rightKneeBase + rightKneeKick, 0.3, smoothSpin),
+            0.32,
+            smoothScared,
+          ),
           0,
           0,
         );
+      }
+
+      // 10. Ankles / Space Boots: gently pointed & weightless with phase-lagged water drag!
+      if (bones.leftFoot.length > 0 && bones.rightFoot.length > 0) {
+        const leftAnkle = 0.24 + Math.sin(kickPhase - 1.45) * (0.14 + smoothSwim * 0.14);
+        const rightAnkle = 0.24 + Math.sin(kickPhase + Math.PI - 1.45) * (0.14 + smoothSwim * 0.14);
+        applyCharRotation(bones.leftFoot, leftAnkle, 0, 0);
+        applyCharRotation(bones.rightFoot, rightAnkle, 0, 0);
       }
     }
   };
