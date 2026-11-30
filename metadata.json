@@ -1,0 +1,6 @@
+{
+  "name": "Juno Aquarium",
+  "description": "An interactive 3D Three.js aquarium featuring Juno from Overwatch drifting underwater, saying game voicelines, and reacting with 'Oh Moons!' when you tap the glass.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

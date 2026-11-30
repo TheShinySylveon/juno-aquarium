@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+desktop.ini
+*.log
+.env*
+!.env.example
+
+# Raw uncompressed source textures & archives (runtime uses lightweight Models/web_textures/)
+*.tga
+*.rar
+Models/overwatch-ii-juno-freshman-teo-mihn/textures/
