@@ -166,6 +166,7 @@ export class AquariumSceneController {
   private raycaster = new THREE.Raycaster();
   private clock = new THREE.Clock();
   private frameId = 0;
+  private isTabHidden = false;
   private disposed = false;
 
   // Pointer tap vs. drag tracking
@@ -192,7 +193,7 @@ export class AquariumSceneController {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.88;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.getTargetPixelRatio());
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -308,12 +309,46 @@ export class AquariumSceneController {
       }),
     ];
 
-    // Spawn the initial Juno right in the center of the aquarium and load her 3D model
+    // Spawn the initial Juno right in the center of the aquarium and prioritize her 3D model
+    // before fetching secondary scenery decorations so she appears as fast as possible.
     this.addJuno(true);
-    this.loadBuiltinJunoModel(DEFAULT_BUILTIN_MODEL_ID).catch((err) => {
-      console.error('Could not load default Juno 3D model:', err);
-    });
+    this.loadBuiltinJunoModel(DEFAULT_BUILTIN_MODEL_ID)
+      .catch((err) => {
+        console.error('Could not load default Juno 3D model:', err);
+      })
+      .finally(() => {
+        if (!this.disposed) {
+          this.loadBackgroundDecorations();
+        }
+      });
 
+    this.applyLightingPreset('daylight');
+
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
+
+    // 6. Bind DOM Events
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', this.onPointerDown);
+    dom.addEventListener('pointerup', this.onPointerUp);
+    dom.addEventListener('pointermove', this.onPointerMove);
+    dom.addEventListener('webglcontextlost', this.onContextLost);
+    dom.addEventListener('webglcontextrestored', this.onContextRestored);
+    window.addEventListener('resize', this.onResize);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+
+    this.clock.start();
+    this.tick();
+  }
+
+  private getTargetPixelRatio(): number {
+    if (this.isSoftwareGl) return 1;
+    const cap = window.innerWidth < 768 ? 1.5 : 2;
+    return Math.min(window.devicePixelRatio || 1, cap);
+  }
+
+  private loadBackgroundDecorations(): void {
     // Place the Winton plushie decoration on the right side of the aquarium floor
     loadWintonDecoration(this.maxAnisotropy)
       .then((winton) => {
@@ -331,7 +366,7 @@ export class AquariumSceneController {
         console.warn('Could not load Winton decoration:', err);
       });
 
-    // Load real Overwatch 3D prop decorations (Pachimari, Loot Box, Torb & Sym Turrets)
+    // Load real Overwatch 3D prop decorations
     for (const spec of OVERWATCH_AQUARIUM_PROPS) {
       loadAquariumProp(spec, this.maxAnisotropy)
         .then((prop) => {
@@ -359,24 +394,6 @@ export class AquariumSceneController {
       .catch((err) => {
         console.warn('Could not load dino nugget snack model:', err);
       });
-
-    this.applyLightingPreset('daylight');
-
-    if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
-    }
-
-    // 6. Bind DOM Events
-    const dom = this.renderer.domElement;
-    dom.addEventListener('pointerdown', this.onPointerDown);
-    dom.addEventListener('pointerup', this.onPointerUp);
-    dom.addEventListener('pointermove', this.onPointerMove);
-    dom.addEventListener('webglcontextlost', this.onContextLost);
-    dom.addEventListener('webglcontextrestored', this.onContextRestored);
-    window.addEventListener('resize', this.onResize);
-
-    this.clock.start();
-    this.tick();
   }
 
   private emitSpeeches(): void {
@@ -820,7 +837,21 @@ export class AquariumSceneController {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.getTargetPixelRatio());
+  };
+
+  private onVisibilityChange = (): void => {
+    if (this.disposed) return;
+    if (document.hidden) {
+      this.isTabHidden = true;
+      cancelAnimationFrame(this.frameId);
+      clearTimeout(this.frameId);
+      this.clock.stop();
+    } else if (this.isTabHidden) {
+      this.isTabHidden = false;
+      this.clock.start();
+      this.tick();
+    }
   };
 
   private setPointerNdc(clientX: number, clientY: number): void {
@@ -1476,11 +1507,13 @@ export class AquariumSceneController {
   }
 
   private projectBubblePositions(): void {
+    let anyActive = false;
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
 
     for (const actor of this.actors) {
       if (!actor.activeSpeech) continue;
+      anyActive = true;
       actor.rig.headAnchor.getWorldPosition(_bubbleProj);
       _bubbleProj.project(this.camera);
 
@@ -1503,6 +1536,7 @@ export class AquariumSceneController {
     }
 
     if (this.winton && this.wintonSpeech) {
+      anyActive = true;
       this.winton.headAnchor.getWorldPosition(_bubbleProj);
       _bubbleProj.project(this.camera);
 
@@ -1523,7 +1557,9 @@ export class AquariumSceneController {
       }
     }
 
-    this.callbacks.onBubblePositions(this.bubbleCoordMap);
+    if (anyActive) {
+      this.callbacks.onBubblePositions(this.bubbleCoordMap);
+    }
   }
 
   private afterDraw(cb: () => void): void {
@@ -1547,7 +1583,7 @@ export class AquariumSceneController {
   }
 
   private tick = (): void => {
-    if (this.disposed) return;
+    if (this.disposed || this.isTabHidden) return;
 
     const delta = this.clock.getDelta();
     const elapsed = this.clock.elapsedTime;
@@ -1579,6 +1615,7 @@ export class AquariumSceneController {
     dom.removeEventListener('webglcontextlost', this.onContextLost);
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
     window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
 
     this.controls.removeEventListener('start', this.onControlsStart);
     this.controls.dispose();

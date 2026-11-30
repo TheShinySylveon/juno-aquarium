@@ -78,8 +78,7 @@ export default function App() {
         coordMap.forEach((coords, junoId) => {
           const el = bubbleRefs.current.get(junoId);
           if (!el) return;
-          el.style.left = `${coords.x.toFixed(1)}px`;
-          el.style.top = `${coords.y.toFixed(1)}px`;
+          el.style.transform = `translate3d(${coords.x.toFixed(1)}px, ${coords.y.toFixed(1)}px, 0)`;
           el.style.visibility = coords.visible ? 'visible' : 'hidden';
         });
       },
@@ -255,7 +254,7 @@ export default function App() {
           <div
             key={speech.junoId}
             ref={(el) => setBubbleEl(speech.junoId, el)}
-            className="pointer-events-none fixed left-1/2 top-1/2 z-20"
+            className="pointer-events-none fixed left-0 top-0 z-20 will-change-transform"
             style={{ visibility: 'hidden' }}
           >
             <div

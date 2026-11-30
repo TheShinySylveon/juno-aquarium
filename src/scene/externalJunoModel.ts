@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { TGALoader } from 'three/addons/loaders/TGALoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createContactShadowTexture } from './textures';
 
@@ -179,6 +177,11 @@ async function loadFromSingleBuffer(
   }
 
   if (lower.endsWith('.fbx')) {
+    const [{ FBXLoader }, { TGALoader }] = await Promise.all([
+      import('three/addons/loaders/FBXLoader.js'),
+      import('three/addons/loaders/TGALoader.js'),
+    ]);
+    manager.addHandler(/\.tga$/i, new TGALoader(manager));
     const fbxLoader = new FBXLoader(manager);
     const fbxGroup = fbxLoader.parse(buffer.slice(0), resourceDir);
     return { rawScene: fbxGroup, animations: fbxGroup.animations ?? [] };
@@ -507,7 +510,6 @@ export async function parseExternalJunoModel(
 ): Promise<ExternalJunoTemplate> {
   const displayName = overrideDisplayName ?? fileName;
   const manager = new THREE.LoadingManager();
-  manager.addHandler(/\.tga$/i, new TGALoader(manager));
   if (resourceDir) {
     manager.setURLModifier((requestedUrl) => {
       if (/^(blob:|data:|https?:)/i.test(requestedUrl)) {
