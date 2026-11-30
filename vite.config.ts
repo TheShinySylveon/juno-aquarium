@@ -68,6 +68,13 @@ export default defineConfig(() => {
               force: true,
             });
           }
+          const decorDir = path.join(srcModels, 'decor');
+          if (fs.existsSync(decorDir)) {
+            fs.cpSync(decorDir, path.join(distModels, 'decor'), {
+              recursive: true,
+              force: true,
+            });
+          }
         },
       },
       // Copies src/assets into dist/ so root-relative URLs like

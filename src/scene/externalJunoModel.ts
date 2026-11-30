@@ -580,6 +580,150 @@ export async function parseExternalJunoModel(
   };
 }
 
+export interface AquariumPropRig {
+  root: THREE.Group;
+  update: (elapsed: number, delta: number) => void;
+  dispose: () => void;
+}
+
+export interface AquariumPropSpec {
+  id: string;
+  url: string;
+  position: [number, number, number];
+  rotationY: number;
+  targetHeight: number;
+  bobAmp?: number;
+  swayAmp?: number;
+  spinSpeed?: number;
+}
+
+export const OVERWATCH_AQUARIUM_PROPS: AquariumPropSpec[] = [
+  {
+    id: 'pachimari',
+    url: '/Models/decor/pachimari.glb',
+    position: [-1.68, 0.03, 0.52],
+    rotationY: -1.1,
+    targetHeight: 0.52,
+    bobAmp: 0.014,
+    swayAmp: 0.04,
+  },
+  {
+    id: 'lootbox',
+    url: '/Models/decor/lootbox.glb',
+    position: [-1.78, 0.03, -0.58],
+    rotationY: 0.35,
+    targetHeight: 0.56,
+  },
+  {
+    id: 'hanamura_vending',
+    url: '/Models/decor/hanamura_vending.glb',
+    position: [-0.45, 0.03, -0.82],
+    rotationY: 0.16,
+    targetHeight: 0.96,
+  },
+  {
+    id: 'sym_turret',
+    url: '/Models/decor/sym_turret.glb',
+    position: [0.76, 0.42, -0.82],
+    rotationY: -0.25,
+    targetHeight: 0.38,
+    bobAmp: 0.035,
+    swayAmp: 0.03,
+    spinSpeed: 0.45,
+  },
+];
+
+/**
+ * Loads a real Sketchfab/Overwatch .glb prop model, strips stray backdrop artifacts,
+ * normalizes its height and floor alignment, and applies optional subtle underwater motion.
+ */
+export async function loadAquariumProp(
+  spec: AquariumPropSpec,
+  maxAnisotropy: number,
+): Promise<AquariumPropRig> {
+  const resolvedUrl = resolveAssetUrl(spec.url);
+  const res = await fetch(resolvedUrl);
+  if (!res.ok) {
+    throw new Error(`Could not fetch prop "${spec.id}" (${res.status})`);
+  }
+  const buffer = await res.arrayBuffer();
+  const manager = new THREE.LoadingManager();
+  const { rawScene } = await loadFromSingleBuffer(buffer, `${spec.id}.glb`, manager, '');
+
+  stripBackdropArtifacts(rawScene);
+
+  rawScene.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      const mesh = child as THREE.Mesh;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (!m) continue;
+        const std = m as THREE.MeshStandardMaterial;
+        if (std.map) {
+          std.map.colorSpace = THREE.SRGBColorSpace;
+          std.map.anisotropy = maxAnisotropy;
+        }
+        if ('envMapIntensity' in std && typeof std.envMapIntensity === 'number') {
+          std.envMapIntensity = Math.max(std.envMapIntensity, 0.75);
+        }
+      }
+    }
+  });
+
+  rawScene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(rawScene);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const height = size.y > 0.0001 ? size.y : Math.max(size.x, size.z, 1);
+  const scaleFactor = spec.targetHeight / height;
+
+  const root = new THREE.Group();
+  root.name = `Prop:${spec.id}`;
+  root.position.set(...spec.position);
+  root.rotation.y = spec.rotationY;
+
+  const motionPivot = new THREE.Group();
+  root.add(motionPivot);
+
+  rawScene.scale.setScalar(scaleFactor);
+  rawScene.position.set(
+    -center.x * scaleFactor,
+    -box.min.y * scaleFactor,
+    -center.z * scaleFactor,
+  );
+  motionPivot.add(rawScene);
+
+  const bobAmp = spec.bobAmp ?? 0;
+  const swayAmp = spec.swayAmp ?? 0;
+  const spinSpeed = spec.spinSpeed ?? 0;
+  const phase = Math.random() * Math.PI * 2;
+
+  const update = (elapsed: number, _delta: number) => {
+    if (bobAmp > 0) {
+      motionPivot.position.y = Math.sin(elapsed * 1.45 + phase) * bobAmp;
+    }
+    if (swayAmp > 0) {
+      motionPivot.rotation.z = Math.sin(elapsed * 0.95 + phase) * swayAmp;
+    }
+    if (spinSpeed !== 0) {
+      motionPivot.rotation.y = elapsed * spinSpeed;
+    }
+  };
+
+  const dispose = () => {
+    disposeObject3D(rawScene);
+  };
+
+  return { root, update, dispose };
+}
+
 export interface WintonDecorationRig {
   root: THREE.Group;
   headAnchor: THREE.Object3D;

@@ -26,8 +26,11 @@ import {
   createJunoFromTemplate,
   createPlaceholderJunoRig,
   DEFAULT_BUILTIN_MODEL_ID,
+  loadAquariumProp,
   loadExternalJunoFromUrl,
   loadWintonDecoration,
+  OVERWATCH_AQUARIUM_PROPS,
+  type AquariumPropRig,
   type BuiltinJunoModelOption,
   type ExternalJunoTemplate,
   type JunoRig,
@@ -127,6 +130,7 @@ export class AquariumSceneController {
   private spatialAudio: JunoSpatialVoicelinePlayer;
 
   private actors: JunoActor[] = [];
+  private decorProps: AquariumPropRig[] = [];
   private winton: WintonDecorationRig | null = null;
   private wintonIsTalking = false;
   private wintonSpeechClearTimer = 0;
@@ -287,6 +291,22 @@ export class AquariumSceneController {
       .catch((err) => {
         console.warn('Could not load Winton decoration:', err);
       });
+
+    // Load real Overwatch 3D prop decorations (Pachimari, Loot Box, Torb & Sym Turrets)
+    for (const spec of OVERWATCH_AQUARIUM_PROPS) {
+      loadAquariumProp(spec, this.maxAnisotropy)
+        .then((prop) => {
+          if (this.disposed) {
+            prop.dispose();
+            return;
+          }
+          this.scene.add(prop.root);
+          this.decorProps.push(prop);
+        })
+        .catch((err) => {
+          console.warn(`Could not load Overwatch prop ${spec.id}:`, err);
+        });
+    }
 
     this.applyLightingPreset('daylight');
 
@@ -1202,9 +1222,12 @@ export class AquariumSceneController {
       }
     }
 
-    // Update Winton plushie decoration & speech timer
+    // Update Winton plushie & Overwatch 3D prop decorations
     if (this.winton) {
       this.winton.update(elapsed, dt, this.wintonIsTalking);
+    }
+    for (const prop of this.decorProps) {
+      prop.update(elapsed, dt);
     }
     if (this.wintonSpeechClearTimer > 0) {
       this.wintonSpeechClearTimer -= dt;
@@ -1354,6 +1377,10 @@ export class AquariumSceneController {
       actor.rig.dispose();
     }
     this.actors = [];
+    for (const prop of this.decorProps) {
+      prop.dispose();
+    }
+    this.decorProps = [];
     this.winton?.dispose();
     this.winton = null;
     for (const tpl of this.templateCache.values()) {
