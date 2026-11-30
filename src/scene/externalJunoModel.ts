@@ -598,69 +598,69 @@ export interface AquariumPropSpec {
 }
 
 export const OVERWATCH_AQUARIUM_PROPS: AquariumPropSpec[] = [
-  // --- Left Zone: Hanamura Shrine & Arcade Street ---
+  // --- Left Edge (Hanamura Corner): Sakura Tree -> Torii Gate -> Pachimari ---
   {
     id: 'sakura_tree',
     url: '/Models/decor/sakura_tree.glb',
-    position: [-2.04, 0.02, -0.84],
-    rotationY: 0.3,
+    position: [-2.12, 0.02, -0.94],
+    rotationY: 0.45,
     targetHeight: 1.12,
     swayAmp: 0.018,
   },
   {
     id: 'torii_gate',
     url: '/Models/decor/torii_gate.glb',
-    position: [-1.62, 0.02, -0.36],
-    rotationY: 0.36,
-    targetHeight: 1.08,
-  },
-  {
-    id: 'hanamura_vending',
-    url: '/Models/decor/hanamura_vending.glb',
-    position: [-0.94, 0.02, -0.9],
-    rotationY: 0.2,
-    targetHeight: 0.86,
+    position: [-2.22, 0.02, -0.1],
+    rotationY: 1.18,
+    targetHeight: 1.04,
   },
   {
     id: 'pachimari',
     url: '/Models/decor/pachimari.glb',
-    position: [-1.72, 0.02, 0.52],
-    rotationY: -1.1,
+    position: [-2.22, 0.02, 0.78],
+    rotationY: -0.92,
     targetHeight: 0.42,
     bobAmp: 0.014,
     swayAmp: 0.038,
   },
 
-  // --- Center-Back Zone: Dorado Payload Truck & Loot Box ---
+  // --- Back Edge: Hanamura Vending -> Dorado Payload -> Loot Box ---
+  {
+    id: 'hanamura_vending',
+    url: '/Models/decor/hanamura_vending.glb',
+    position: [-1.24, 0.02, -1.06],
+    rotationY: 0.14,
+    targetHeight: 0.88,
+  },
   {
     id: 'dorado_truck',
     url: '/Models/decor/dorado_truck.glb',
-    position: [0.24, 0.02, -0.78],
-    rotationY: 0.24,
+    position: [0.16, 0.02, -0.96],
+    rotationY: 0.16,
     targetHeight: 0.72,
   },
   {
     id: 'lootbox',
     url: '/Models/decor/lootbox.glb',
-    position: [-0.88, 0.02, 0.56],
-    rotationY: 0.48,
+    position: [1.3, 0.02, -1.02],
+    rotationY: -0.36,
     targetHeight: 0.44,
   },
 
-  // --- Right Zone: Watchpoint Spawn Locker, Winton & Hovering Symmetra Turret ---
+  // --- Right Edge (Watchpoint Corner): Spawn Locker -> Hovering Sym Turret -> Winton ---
   {
     id: 'ow_locker',
     url: '/Models/decor/ow_locker.glb',
-    position: [1.74, 0.02, -0.82],
-    rotationY: -0.34,
+    position: [2.22, 0.02, -0.92],
+    rotationY: -0.62,
     targetHeight: 0.96,
   },
   {
     id: 'sym_turret',
     url: '/Models/decor/sym_turret.glb',
-    position: [1.14, 0.66, -0.44],
-    rotationY: -0.25,
-    targetHeight: 0.32,
+    position: [2.22, 1.14, -0.18],
+    rotationY: -0.95,
+    targetHeight: 0.3,
     bobAmp: 0.032,
     swayAmp: 0.03,
     spinSpeed: 0.45,

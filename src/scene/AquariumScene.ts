@@ -282,8 +282,8 @@ export class AquariumSceneController {
           winton.dispose();
           return;
         }
-        winton.root.position.set(1.62, 0.04, 0.22);
-        winton.root.rotation.y = Math.PI - 0.48;
+        winton.root.position.set(2.08, 0.04, 0.62);
+        winton.root.rotation.y = Math.PI - 0.62;
         this.scene.add(winton.root);
         this.winton = winton;
         this.spatialAudio.registerEmitter(WINTON_EMITTER_ID, winton.headAnchor);
