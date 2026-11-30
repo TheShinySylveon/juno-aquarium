@@ -115,6 +115,64 @@ export const JUNO_VOICELINE_CLIPS: readonly JunoVoicelineClip[] = [
   },
 ];
 
+export const WINTON_EMITTER_ID = -1;
+
+/**
+ * Curated Winston voicelines from https://overwatch.weirdgloop.org/w/Winston/Quotes
+ * for the Winton aquarium decoration cameo!
+ */
+export const WINSTON_VOICELINE_CLIPS: readonly JunoVoicelineClip[] = [
+  {
+    id: 'winton-peanut-butter',
+    text: 'Did someone say... peanut butter?',
+    audioUrl:
+      'https://overwatch.weirdgloop.org/images/Winston_-_Did_someone_say_peanut_butter.ogg?90e9e',
+    estimatedDurationMs: 2500,
+  },
+  {
+    id: 'winton-diving-in',
+    text: 'Excuse me for diving in!',
+    audioUrl:
+      'https://overwatch.weirdgloop.org/images/Winston_-_Excuse_me_for_diving_in.ogg?27c06',
+    estimatedDurationMs: 2100,
+  },
+  {
+    id: 'winton-how-embarrassing',
+    text: 'How embarrassing!',
+    audioUrl:
+      'https://overwatch.weirdgloop.org/images/Winston_-_How_embarrassing.ogg?a24bd',
+    estimatedDurationMs: 1800,
+  },
+  {
+    id: 'winton-greetings',
+    text: 'Greetings!',
+    audioUrl:
+      'https://overwatch.weirdgloop.org/images/Winston_-_Greetings.ogg?a481e',
+    estimatedDurationMs: 1400,
+  },
+  {
+    id: 'winton-no-banana',
+    text: 'No, I do not want a banana.',
+    audioUrl:
+      'https://overwatch.weirdgloop.org/images/Winston_-_No%2C_I_do_not_want_a_banana.ogg?8f2ed',
+    estimatedDurationMs: 2400,
+  },
+  {
+    id: 'winton-gorilla-scientist',
+    text: "Actually, I'm a gorilla! And a scientist.",
+    audioUrl:
+      'https://overwatch.weirdgloop.org/images/Winston_-_Actually%2C_I%27m_a_gorilla%21_And_a_scientist.ogg?34860',
+    estimatedDurationMs: 2900,
+  },
+  {
+    id: 'winton-curious',
+    text: 'Curious...',
+    audioUrl:
+      'https://overwatch.weirdgloop.org/images/Winston_-_Curious.ogg?1b080',
+    estimatedDurationMs: 1500,
+  },
+];
+
 export interface SpatialVoicelineCallbacks {
   onVoicelineStart: (junoId: number, clip: JunoVoicelineClip, scared: boolean) => void;
   onVoicelineEnd: (junoId: number, clip: JunoVoicelineClip) => void;
@@ -175,6 +233,7 @@ export class JunoSpatialVoicelinePlayer {
   private muted = false;
   private disposed = false;
   private lastRandomClipIndex = -1;
+  private lastWintonClipIndex = -1;
   private lastRandomSpeakerId = -1;
   private intervalMinMs: number | null = 15_000;
   private intervalMaxMs: number | null = 30_000;
@@ -373,7 +432,7 @@ export class JunoSpatialVoicelinePlayer {
   }
 
   private pickRandomEmitterId(): number | null {
-    const ids = Array.from(this.emitters.keys());
+    const ids = Array.from(this.emitters.keys()).filter((id) => id !== WINTON_EMITTER_ID);
     if (ids.length === 0) return null;
     if (ids.length === 1) return ids[0];
     let pick = ids[Math.floor(Math.random() * ids.length)];
@@ -386,10 +445,44 @@ export class JunoSpatialVoicelinePlayer {
   }
 
   /**
-   * Picks a random non-repeating voiceline and plays it spatially from a random Juno in the aquarium.
+   * Plays one of Winston's iconic voicelines spatially from the Winton decoration.
+   */
+  public playWintonVoiceline(): void {
+    if (this.disposed || WINSTON_VOICELINE_CLIPS.length === 0) return;
+    if (!this.emitters.has(WINTON_EMITTER_ID)) return;
+
+    let idx = Math.floor(Math.random() * WINSTON_VOICELINE_CLIPS.length);
+    if (idx === this.lastWintonClipIndex && WINSTON_VOICELINE_CLIPS.length > 1) {
+      idx = (idx + 1) % WINSTON_VOICELINE_CLIPS.length;
+    }
+    this.lastWintonClipIndex = idx;
+
+    this.stopAllEmitters();
+    this.playClipOnEmitter(WINTON_EMITTER_ID, WINSTON_VOICELINE_CLIPS[idx], false, 1.0);
+    this.scheduleNextRandom();
+  }
+
+  /**
+   * Picks a random non-repeating voiceline and plays it spatially from a random Juno
+   * (or occasionally from Winton!) in the aquarium.
    */
   public playRandomVoiceline(preferredJunoId?: number): void {
     if (this.disposed || JUNO_VOICELINE_CLIPS.length === 0) return;
+
+    if (preferredJunoId === WINTON_EMITTER_ID) {
+      this.playWintonVoiceline();
+      return;
+    }
+
+    // ~24% chance for Winton to chime in during unprompted/random voicelines!
+    if (
+      preferredJunoId === undefined &&
+      this.emitters.has(WINTON_EMITTER_ID) &&
+      Math.random() < 0.24
+    ) {
+      this.playWintonVoiceline();
+      return;
+    }
 
     const speakerId =
       preferredJunoId !== undefined && this.emitters.has(preferredJunoId)

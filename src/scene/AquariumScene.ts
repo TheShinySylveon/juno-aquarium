@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import {
   JunoSpatialVoicelinePlayer,
+  WINTON_EMITTER_ID,
   type JunoVoicelineClip,
   type VoicelineIntervalId,
 } from '../audio/junoSpatialVoicelines';
@@ -26,10 +27,12 @@ import {
   createPlaceholderJunoRig,
   DEFAULT_BUILTIN_MODEL_ID,
   loadExternalJunoFromUrl,
+  loadWintonDecoration,
   type BuiltinJunoModelOption,
   type ExternalJunoTemplate,
   type JunoRig,
   type JunoSocialAction,
+  type WintonDecorationRig,
 } from './externalJunoModel';
 
 export type ActiveJunoModelId = BuiltinJunoModelOption['id'];
@@ -43,6 +46,7 @@ export interface ActiveSpeechBubble {
   text: string;
   scared: boolean;
   outfitLabel?: string;
+  speakerName?: string;
 }
 
 export interface BubbleScreenCoords {
@@ -123,6 +127,10 @@ export class AquariumSceneController {
   private spatialAudio: JunoSpatialVoicelinePlayer;
 
   private actors: JunoActor[] = [];
+  private winton: WintonDecorationRig | null = null;
+  private wintonIsTalking = false;
+  private wintonSpeechClearTimer = 0;
+  private wintonSpeech: ActiveSpeechBubble | null = null;
   private templateCache = new Map<ActiveJunoModelId, ExternalJunoTemplate>();
   private templateLoadPromises = new Map<ActiveJunoModelId, Promise<ExternalJunoTemplate>>();
   private activeModelId: ActiveJunoModelId = DEFAULT_BUILTIN_MODEL_ID;
@@ -263,6 +271,23 @@ export class AquariumSceneController {
       console.error('Could not load default Juno 3D model:', err);
     });
 
+    // Place the Winton plushie decoration on the right side of the aquarium floor
+    loadWintonDecoration(this.maxAnisotropy)
+      .then((winton) => {
+        if (this.disposed) {
+          winton.dispose();
+          return;
+        }
+        winton.root.position.set(1.68, 0.04, -0.28);
+        winton.root.rotation.y = Math.PI - 0.45;
+        this.scene.add(winton.root);
+        this.winton = winton;
+        this.spatialAudio.registerEmitter(WINTON_EMITTER_ID, winton.headAnchor);
+      })
+      .catch((err) => {
+        console.warn('Could not load Winton decoration:', err);
+      });
+
     this.applyLightingPreset('daylight');
 
     if (!this.isSoftwareGl) {
@@ -289,10 +314,29 @@ export class AquariumSceneController {
         active.push(actor.activeSpeech);
       }
     }
+    if (this.wintonSpeech) {
+      active.push(this.wintonSpeech);
+    }
     this.callbacks.onSpeechesChange(active);
   }
 
   private handleVoicelineStart(junoId: number, clip: JunoVoicelineClip, scared: boolean): void {
+    if (junoId === WINTON_EMITTER_ID) {
+      this.speechSeq++;
+      this.wintonIsTalking = true;
+      this.wintonSpeechClearTimer = Math.max(2.0, clip.estimatedDurationMs / 1000 + 0.65);
+      this.wintonSpeech = {
+        junoId: WINTON_EMITTER_ID,
+        seq: this.speechSeq,
+        text: clip.text,
+        scared: false,
+        speakerName: 'Winton',
+      };
+      this.winton?.triggerBounce();
+      this.emitSpeeches();
+      return;
+    }
+
     const actor = this.actors.find((a) => a.id === junoId);
     if (!actor) return;
 
@@ -310,6 +354,11 @@ export class AquariumSceneController {
   }
 
   private handleVoicelineEnd(junoId: number): void {
+    if (junoId === WINTON_EMITTER_ID) {
+      this.wintonIsTalking = false;
+      this.wintonSpeechClearTimer = Math.min(this.wintonSpeechClearTimer, 0.95);
+      return;
+    }
     const actor = this.actors.find((a) => a.id === junoId);
     if (!actor) return;
     actor.isTalking = false;
@@ -706,6 +755,25 @@ export class AquariumSceneController {
 
     this.setPointerNdc(event.clientX, event.clientY);
     this.raycaster.setFromCamera(_ndc, this.camera);
+
+    // Clicking directly on Winton makes him bounce and say a Winston voiceline!
+    if (this.winton && this.winton.hitMeshes.length > 0) {
+      const wintonHits = this.raycaster.intersectObjects(this.winton.hitMeshes, false);
+      if (wintonHits.length > 0) {
+        this.winton.triggerBounce();
+        this.aquarium.spawnBubbleBurst(
+          new THREE.Vector3(
+            this.winton.root.position.x,
+            this.winton.root.position.y + 0.55,
+            this.winton.root.position.z,
+          ),
+          6,
+        );
+        this.spatialAudio.playWintonVoiceline();
+        return;
+      }
+    }
+
     const hits = this.raycaster.intersectObjects(this.aquarium.glassHitTargets, false);
     if (hits.length === 0) return;
 
@@ -733,6 +801,17 @@ export class AquariumSceneController {
   private handleGlassTap(worldPoint: THREE.Vector3, worldNormal: THREE.Vector3): void {
     // 1. Expanding glass shockwave ripple & water surface wave
     this.aquarium.triggerGlassRipple(worldPoint, worldNormal);
+    if (this.winton) {
+      this.winton.triggerBounce();
+      this.aquarium.spawnBubbleBurst(
+        new THREE.Vector3(
+          this.winton.root.position.x,
+          this.winton.root.position.y + 0.45,
+          this.winton.root.position.z,
+        ),
+        3,
+      );
+    }
 
     // 2. Spatially-positioned glass tap + underwater thump SFX
     this.spatialAudio.playGlassTapAt(worldPoint);
@@ -1123,6 +1202,21 @@ export class AquariumSceneController {
       }
     }
 
+    // Update Winton plushie decoration & speech timer
+    if (this.winton) {
+      this.winton.update(elapsed, dt, this.wintonIsTalking);
+    }
+    if (this.wintonSpeechClearTimer > 0) {
+      this.wintonSpeechClearTimer -= dt;
+      if (this.wintonSpeechClearTimer <= 0) {
+        this.wintonIsTalking = false;
+        if (this.wintonSpeech) {
+          this.wintonSpeech = null;
+          speechesDirty = true;
+        }
+      }
+    }
+
     if (speechesDirty) {
       this.emitSpeeches();
     }
@@ -1167,6 +1261,27 @@ export class AquariumSceneController {
       if (!coords) {
         coords = { x, y, visible: inFront };
         this.bubbleCoordMap.set(actor.id, coords);
+      } else {
+        coords.x = x;
+        coords.y = y;
+        coords.visible = inFront;
+      }
+    }
+
+    if (this.winton && this.wintonSpeech) {
+      this.winton.headAnchor.getWorldPosition(_bubbleProj);
+      _bubbleProj.project(this.camera);
+
+      const inFront = _bubbleProj.z >= -1 && _bubbleProj.z <= 1;
+      const rawX = ((_bubbleProj.x + 1) / 2) * width;
+      const rawY = ((-_bubbleProj.y + 1) / 2) * height;
+      const x = THREE.MathUtils.clamp(rawX, 150, Math.max(150, width - 150));
+      const y = THREE.MathUtils.clamp(rawY, 82, Math.max(82, height - 135));
+
+      let coords = this.bubbleCoordMap.get(WINTON_EMITTER_ID);
+      if (!coords) {
+        coords = { x, y, visible: inFront };
+        this.bubbleCoordMap.set(WINTON_EMITTER_ID, coords);
       } else {
         coords.x = x;
         coords.y = y;
@@ -1239,6 +1354,8 @@ export class AquariumSceneController {
       actor.rig.dispose();
     }
     this.actors = [];
+    this.winton?.dispose();
+    this.winton = null;
     for (const tpl of this.templateCache.values()) {
       tpl.dispose();
     }

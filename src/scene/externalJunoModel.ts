@@ -580,6 +580,130 @@ export async function parseExternalJunoModel(
   };
 }
 
+export interface WintonDecorationRig {
+  root: THREE.Group;
+  headAnchor: THREE.Object3D;
+  hitMeshes: THREE.Object3D[];
+  triggerBounce: () => void;
+  update: (elapsed: number, delta: number, isTalking: boolean) => void;
+  dispose: () => void;
+}
+
+/**
+ * Loads the Winton plushie GLB decoration, normalizes it to a cozy aquarium floor
+ * ornament (~0.64m tall), and adds a subtle plushie underwater wobble + talking bounce.
+ */
+export async function loadWintonDecoration(maxAnisotropy: number): Promise<WintonDecorationRig> {
+  const TARGET_WINTON_HEIGHT = 0.64;
+  const resolvedUrl = resolveAssetUrl('/Models/winton.glb');
+  const res = await fetch(resolvedUrl);
+  if (!res.ok) {
+    throw new Error(`Could not fetch Winton decoration (${res.status})`);
+  }
+  const buffer = await res.arrayBuffer();
+  const manager = new THREE.LoadingManager();
+  const { rawScene } = await loadFromSingleBuffer(buffer, 'winton.glb', manager, '');
+
+  const hitMeshes: THREE.Object3D[] = [];
+  rawScene.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      const mesh = child as THREE.Mesh;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      hitMeshes.push(mesh);
+
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (!m) continue;
+        const std = m as THREE.MeshStandardMaterial;
+        if (std.map) {
+          std.map.colorSpace = THREE.SRGBColorSpace;
+          std.map.anisotropy = maxAnisotropy;
+        }
+        if ('envMapIntensity' in std && typeof std.envMapIntensity === 'number') {
+          std.envMapIntensity = 0.65;
+        }
+      }
+    }
+  });
+
+  rawScene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(rawScene);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  const height = size.y > 0.0001 ? size.y : Math.max(size.x, size.z, 1);
+  const scaleFactor = TARGET_WINTON_HEIGHT / height;
+
+  const root = new THREE.Group();
+  root.name = 'WintonDecoration';
+
+  const bouncePivot = new THREE.Group();
+  root.add(bouncePivot);
+
+  rawScene.scale.setScalar(scaleFactor);
+  rawScene.position.set(
+    -center.x * scaleFactor,
+    -box.min.y * scaleFactor,
+    -center.z * scaleFactor,
+  );
+  bouncePivot.add(rawScene);
+
+  const headAnchor = new THREE.Object3D();
+  headAnchor.position.set(0, TARGET_WINTON_HEIGHT + 0.14, 0);
+  bouncePivot.add(headAnchor);
+
+  let bounceVel = 0;
+  let bounceHeight = 0;
+
+  const triggerBounce = () => {
+    bounceVel = 1.45;
+  };
+
+  const update = (elapsed: number, delta: number, isTalking: boolean) => {
+    const dt = Math.min(delta, 0.05);
+
+    // Spring-damped plush bounce when clicked, startled, or speaking
+    if (bounceHeight > 0.0005 || Math.abs(bounceVel) > 0.005) {
+      bounceVel -= 9.5 * dt;
+      bounceHeight += bounceVel * dt;
+      if (bounceHeight <= 0) {
+        bounceHeight = 0;
+        bounceVel = Math.abs(bounceVel) > 0.35 ? -bounceVel * 0.35 : 0;
+      }
+    }
+
+    const talkBob = isTalking ? Math.abs(Math.sin(elapsed * 8.5)) * 0.032 : 0;
+    const talkSquash = isTalking ? Math.sin(elapsed * 8.5) * 0.045 : 0;
+    const gentleSway = Math.sin(elapsed * 0.85 + 1.2) * 0.035;
+
+    bouncePivot.position.y = bounceHeight + talkBob;
+    bouncePivot.rotation.z = gentleSway + (isTalking ? Math.sin(elapsed * 5.5) * 0.055 : 0);
+    bouncePivot.rotation.x = Math.cos(elapsed * 0.7) * 0.02;
+    bouncePivot.scale.set(
+      1 - talkSquash * 0.5,
+      1 + talkSquash,
+      1 - talkSquash * 0.5,
+    );
+  };
+
+  const dispose = () => {
+    disposeObject3D(rawScene);
+  };
+
+  return {
+    root,
+    headAnchor,
+    hitMeshes,
+    triggerBounce,
+    update,
+    dispose,
+  };
+}
+
 // ============================================================================
 // Auto-Rigged & Static External Model Controller (JunoRig interface)
 // ============================================================================

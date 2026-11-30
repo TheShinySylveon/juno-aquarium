@@ -44,6 +44,7 @@ export default defineConfig(() => {
           const srcModels = path.resolve(__dirname, 'Models');
           const runtimeFiles = [
             'overwatch_2_-_juno_uravity.glb',
+            'winton.glb',
             path.join('Juno', 'Juno OW2.fbx'),
             path.join(
               'overwatch-ii-juno-freshman-teo-mihn',

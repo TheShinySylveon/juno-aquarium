@@ -11,4 +11,5 @@ desktop.ini
 # Raw uncompressed source textures & archives (runtime uses lightweight Models/web_textures/)
 *.tga
 *.rar
+*.blend
 Models/overwatch-ii-juno-freshman-teo-mihn/textures/

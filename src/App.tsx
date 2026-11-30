@@ -257,20 +257,28 @@ export default function App() {
               className={`relative max-w-[270px] rounded-2xl border px-4 py-2.5 shadow-lg ${
                 speech.scared
                   ? 'speech-bubble-scared border-[#ff7e52] bg-[#21131a]/95 text-[#fff4ef]'
-                  : 'speech-bubble-calm border-[#47c8e0]/60 bg-[#0b1824]/92 text-[#eef8ff]'
+                  : speech.speakerName === 'Winton'
+                    ? 'speech-bubble-calm border-[#e8b35a]/75 bg-[#1a1610]/94 text-[#fff8eb]'
+                    : 'speech-bubble-calm border-[#47c8e0]/60 bg-[#0b1824]/92 text-[#eef8ff]'
               }`}
             >
               <div className="flex items-baseline justify-between gap-3">
                 <span
                   className={`text-[11px] font-semibold tracking-wide ${
-                    speech.scared ? 'text-[#ff9470]' : 'text-[#6ce2f5]'
+                    speech.scared
+                      ? 'text-[#ff9470]'
+                      : speech.speakerName === 'Winton'
+                        ? 'text-[#f5c76c]'
+                        : 'text-[#6ce2f5]'
                   }`}
                 >
-                  {junoCount > 1
-                    ? speech.outfitLabel
-                      ? `Juno #${speech.junoId} · ${speech.outfitLabel}`
-                      : `Juno #${speech.junoId}`
-                    : 'Juno'}
+                  {speech.speakerName
+                    ? speech.speakerName
+                    : junoCount > 1
+                      ? speech.outfitLabel
+                        ? `Juno #${speech.junoId} · ${speech.outfitLabel}`
+                        : `Juno #${speech.junoId}`
+                      : 'Juno'}
                 </span>
                 {speech.scared && (
                   <span className="text-[11px] font-medium text-[#ffb499]">
